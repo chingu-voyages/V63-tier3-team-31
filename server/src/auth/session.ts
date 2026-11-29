@@ -61,3 +61,11 @@ export async function validateSession(db: Db, token: string) {
 
   return { user: row.user, renewed: true };
 }
+
+/** Ends the Session behind a token, if it is still active. Ending an already-ended Session is a no-op. */
+export async function revokeSession(db: Db, token: string) {
+  await db
+    .update(sessions)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(sessions.tokenHash, hashToken(token)), isNull(sessions.revokedAt)));
+}

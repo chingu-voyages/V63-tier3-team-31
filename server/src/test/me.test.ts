@@ -2,9 +2,9 @@ import request from "supertest";
 import { eq } from "drizzle-orm";
 import { sessions } from "../db/schema/sessions.js";
 import { users } from "../db/schema/users.js";
-import { createSession } from "./session.js";
+import { createSession } from "../services/session.service.js";
 import { createApp } from "../app.js";
-import { createTestDb } from "../test/createTestDb.js";
+import { createTestDb } from "./createTestDb.js";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 

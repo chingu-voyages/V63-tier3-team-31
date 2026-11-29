@@ -1,12 +1,9 @@
 import { createApp } from "./app.js";
+import { env } from "./config/env.js";
 import { db } from "./db/index.js";
 
-const app = createApp(db, {
-  secureCookies: process.env.NODE_ENV === "production",
-});
+const app = createApp(db, { secureCookies: env.isProduction });
 
-const PORT = process.env.PORT || 8080;
-
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+app.listen(env.port, () => {
+  console.log(`Server running on port ${env.port}`);
 });

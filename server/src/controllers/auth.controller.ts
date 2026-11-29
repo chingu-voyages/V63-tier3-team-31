@@ -1,12 +1,8 @@
-import { Router, type Request, type Response } from "express";
+import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
 import { users } from "../db/schema/users.js";
-import { createSession, revokeSession, SESSION_TTL_MS, validateSession } from "./session.js";
-
-export interface AuthOptions {
-  /** Production: `__Host-` cookie name and `Secure` flag. */
-  secureCookies: boolean;
-}
+import { createSession, revokeSession, validateSession } from "../services/session.service.js";
+import { createSessionCookie, type AuthOptions } from "../helper/sessionCookie.js";
 
 type UserRow = typeof users.$inferSelect;
 
@@ -19,33 +15,17 @@ function toUserResponse(user: UserRow) {
   };
 }
 
-export function createAuthRouter(db: Db, options: AuthOptions) {
-  const router = Router();
-  const cookieName = options.secureCookies ? "__Host-session" : "session";
+export function createAuthController(db: Db, options: AuthOptions) {
+  const cookie = createSessionCookie(options);
 
-  const cookieOptions = {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: options.secureCookies,
-    path: "/",
-  } as const;
-
-  function setSessionCookie(res: Response, token: string) {
-    res.cookie(cookieName, token, { ...cookieOptions, maxAge: SESSION_TTL_MS });
-  }
-
-  function sessionToken(req: Request): string | undefined {
-    const token: unknown = req.cookies?.[cookieName];
-    return typeof token === "string" ? token : undefined;
-  }
-
-  router.post("/guest-login", async (req, res) => {
+  /** POST /guest-login: Resumes this browser's valid Session, or starts a new Guest. */
+  async function guestLogin(req: Request, res: Response) {
     try {
-      const existingToken = sessionToken(req);
+      const existingToken = cookie.read(req);
       if (existingToken) {
         const session = await validateSession(db, existingToken);
         if (session) {
-          if (session.renewed) setSessionCookie(res, existingToken);
+          if (session.renewed) cookie.set(res, existingToken);
           res.status(200).json({ user: toUserResponse(session.user) });
           return;
         }
@@ -57,44 +37,44 @@ export function createAuthRouter(db: Db, options: AuthOptions) {
         return { guest, token };
       });
 
-      setSessionCookie(res, token);
+      cookie.set(res, token);
       res.status(201).json({ user: toUserResponse(guest) });
     } catch (error) {
       console.error("guest-login failed", error);
       res.status(500).json({ error: "Could not start guest session" });
     }
-  });
+  }
 
-  /** The signed-in Host, or 401 when the browser has no valid Session. */
-  router.get("/me", async (req, res) => {
+  /** GET /me: The signed-in Host, or 401 when the browser has no valid Session. */
+  async function getMe(req: Request, res: Response) {
     try {
-      const token = sessionToken(req);
+      const token = cookie.read(req);
       const session = token ? await validateSession(db, token) : null;
-      if (!session) {
+      if (!token || !session) {
         res.status(401).json({ error: "Not signed in" });
         return;
       }
 
-      if (session.renewed) setSessionCookie(res, token!);
+      if (session.renewed) cookie.set(res, token);
       res.status(200).json({ user: toUserResponse(session.user) });
     } catch (error) {
       console.error("get me failed", error);
       res.status(500).json({ error: "Could not load the current Host" });
     }
-  });
+  }
 
-  /** Signs out: ends this browser's Session and clears its cookie. Idempotent. */
-  router.delete("/me", async (req, res) => {
+  /** DELETE /me: Signs out by ending this browser's Session and clearing its cookie. Idempotent. */
+  async function signOut(req: Request, res: Response) {
     try {
-      const token = sessionToken(req);
+      const token = cookie.read(req);
       if (token) await revokeSession(db, token);
-      res.clearCookie(cookieName, cookieOptions);
+      cookie.clear(res);
       res.status(204).end();
     } catch (error) {
       console.error("sign-out failed", error);
       res.status(500).json({ error: "Could not sign out" });
     }
-  });
+  }
 
-  return router;
+  return { guestLogin, getMe, signOut };
 }

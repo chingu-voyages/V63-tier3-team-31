@@ -1,56 +1,35 @@
 import type { User } from "../types";
-import { ApiError } from "./ApiError";
+import { ApiError } from "../../../lib/ApiError";
+import { apiFetch } from "@/lib/apiFetch";
 
-const API_BASE = "/api";
+const API_BASE = "/api/auth";
+
+type AuthResponse = {
+  user: User
+};
 
 export async function getCurrentUser(): Promise<User | null> {
-  const response = await fetch(`${API_BASE}/hello`, {
-    credentials: "include",
-  });
+  const { user } = await apiFetch<AuthResponse>(`${API_BASE}/me`)
 
-  if (response.status === 401) {
-    return null;
+  if (!user || user.accountType !== "guest") {
+    throw new ApiError("Something went wrong. Please try again later.");
   }
 
-  if (!response.ok) {
-    throw new Error("Failed to verify session");
-  }
-
-  const { user } = await response.json() as { user: User };
   return user;
 }
 
 export async function loginAsGuest(): Promise<User> {
-  let response: Response;
-
-  try {
-    response = await fetch(`${API_BASE}/hello`, {
-      credentials: "include",
-    });
-  } catch {
-    throw new ApiError("NETWORK_ERROR")
-  }
-
-  if (!response.ok) {
-    throw new ApiError("HTTP_ERROR", response.status)
-  }
-
-  // Validate the session and retrieve the user.
-  const { user } = await response.json() as { user: User };
+  const { user } = await apiFetch<AuthResponse>(`${API_BASE}/guest-login`, { method: "POST" })
 
   if (!user || user.accountType !== "guest") {
-    throw new ApiError("HTTP_ERROR", response.status);
+    throw new ApiError("Something went wrong. Please try again later.");
   }
 
   return user;
 }
 
 export async function logoutUser(): Promise<void> {
-  const response = await fetch(`${API_BASE}/hello`, {
-    credentials: "include",
+  await apiFetch(`${API_BASE}/me`, {
+    method: "DELETE",
   });
-
-  if (!response.ok) {
-    throw new Error("Logout failed");
-  }
 }

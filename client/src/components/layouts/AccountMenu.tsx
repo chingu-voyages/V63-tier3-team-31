@@ -1,9 +1,7 @@
 
 import { useEffect, useRef, useState } from "react";
-import { LogOut, UserRoundPlus, UserRound, ChevronDown } from "lucide-react";
+import { UserRoundPlus, UserRound, ChevronDown } from "lucide-react";
 import { useSignUpModal } from "@/features/auth/context/SignUpModalContext";
-
-import LogoutConfirmationModal from "@/features/auth/components/LogoutConfirmationModal";
 
 type AccountMenuProps = {
     variant: "sidebar" | "mobile";
@@ -11,7 +9,6 @@ type AccountMenuProps = {
 
 export default function AccountMenu({ variant }: AccountMenuProps) {
     const [isOpen, setIsOpen] = useState(false);
-    const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
     const { openSignUp } = useSignUpModal();
@@ -51,11 +48,6 @@ export default function AccountMenu({ variant }: AccountMenuProps) {
         openSignUp();
     }
 
-    function handleLogoutClick() {
-        setIsOpen(false);
-        setIsLogoutModalOpen(true);
-    }
-
     const menuContent = (
         <>
             <button
@@ -65,15 +57,6 @@ export default function AccountMenu({ variant }: AccountMenuProps) {
             >
                 <UserRoundPlus className="size-5 shrink-0" />
                 <span>Sign up</span>
-            </button>
-
-            <button
-                type="button"
-                onClick={handleLogoutClick}
-                className="flex w-full items-center gap-3 border-t border-border px-4 py-4 text-left text-sm font-medium text-red-600 hover:bg-red-50"
-            >
-                <LogOut className="size-5 shrink-0" />
-                <span>Logout as Guest</span>
             </button>
         </>
     );
@@ -108,10 +91,7 @@ export default function AccountMenu({ variant }: AccountMenuProps) {
                     </>
                 )}
             </button>
-            <LogoutConfirmationModal
-                isOpen={isLogoutModalOpen}
-                onClose={() => setIsLogoutModalOpen(false)}
-            />
+
             {/* Desktop / tablet dropdown */}
             {!isMobile && isOpen && (
                 <div

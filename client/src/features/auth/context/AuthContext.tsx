@@ -13,6 +13,7 @@ import {
   loginAsGuest,
   logoutUser,
 } from "../services/authService";
+import { ApiError } from "@/lib/ApiError";
 
 type AuthContextType = {
   user: User | null;
@@ -38,14 +39,18 @@ export function AuthProvider({
     setStatus("loading");
 
     try {
+
       const currentUser = await getCurrentUser();
 
       setUser(currentUser);
-      setStatus(
-        currentUser ? "authenticated" : "unauthenticated",
-      );
-    } catch {
-      setStatus("error");
+      setStatus("authenticated");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setUser(null);
+        setStatus("unauthenticated");
+      } else {
+        setStatus("error");
+      }
     }
   }
 

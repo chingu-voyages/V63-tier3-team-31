@@ -39,7 +39,7 @@ export default function Sidebar() {
             {/* Logo */}
             <div className="flex h-18 items-center justify-center border-b border-border lg:justify-start lg:px-7">
                 <div className="lg:hidden">
-                    <Logo showText={false} />
+                    <Logo showText="never" />
                 </div>
 
                 <div className="hidden lg:block">

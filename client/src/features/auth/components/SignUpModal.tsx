@@ -1,8 +1,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { CalendarCheck, Eye, EyeOff, X } from "lucide-react";
-import { toast } from "sonner";
-import { ApiError } from "../services/ApiError";
+import { showApiError } from "@/lib/showMessage";
 
 type SignUpModalProps = {
     isOpen: boolean;
@@ -47,15 +46,7 @@ export default function SignUpModal({
         try {
             await onContinueAsGuest();
         } catch (error) {
-            if (error instanceof ApiError && error.message === "NETWORK_ERROR") {
-                toast.error("Connection lost. Please try again", {
-                    id: "conneciton-lost",
-                });
-            } else {
-                toast.error("Something went wrong. Please try again", {
-                    id: "guest-login-error"
-                })
-            }
+            showApiError(error, "guest-login-error")
         } finally {
             setIsSubmitting(false);
         }

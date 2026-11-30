@@ -12,22 +12,23 @@ import { Toaster } from "sonner";
 
 export default function App() {
   return (
-    <>    <Routes>
-      <Route element={<RootLayout />}>
-        <Route index element={<Home />} />
-      </Route>
+    <>
+      <Routes>
+        <Route element={<RootLayout />}>
+          <Route index element={<Home />} />
+        </Route>
 
-      <Route element={<ProtectedRoute />}>
-        <Route element={<DashboardLayout />}>
-          <Route path="dashboard" element={<Dashboard />} />
-          <Route path="events" element={<Events />} />
-          <Route path="check-in" element={<CheckIn />} />
-          <Route path="analytics" element={<Analytics />} />
-          <Route path="account" element={<Account />} />
-        </Route >
-      </Route>
+        <Route element={<ProtectedRoute />}>
+          <Route element={<DashboardLayout />}>
+            <Route path="dashboard" element={<Dashboard />} />
+            <Route path="events" element={<Events />} />
+            <Route path="check-in" element={<CheckIn />} />
+            <Route path="analytics" element={<Analytics />} />
+            <Route path="account" element={<Account />} />
+          </Route >
+        </Route>
 
-    </Routes>
+      </Routes>
       <Toaster
         position="top-right"
         duration={4000}

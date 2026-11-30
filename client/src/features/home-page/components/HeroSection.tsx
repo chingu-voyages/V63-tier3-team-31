@@ -4,7 +4,7 @@ import MobileDashboardPreview from "../previews/MobileDashboardPreview";
 import { useSignUpModal } from "@/features/auth/context/SignUpModalContext";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ApiError } from "@/features/auth/services/ApiError";
+import { ApiError } from "@/lib/ApiError";
 
 export default function HeroSection() {
     const { openSignUp, handleGuestLogin } = useSignUpModal();
@@ -16,14 +16,10 @@ export default function HeroSection() {
         try {
             await handleGuestLogin();
         } catch (error) {
-            if (error instanceof ApiError && error.message === "NETWORK_ERROR") {
+            if (error instanceof ApiError) {
                 toast.error("Connection lost. Please try again", {
                     id: "conneciton-lost",
                 });
-            } else {
-                toast.error("Something went wrong. Please try again", {
-                    id: "guest-login-error"
-                })
             }
         } finally {
             setIsSubmitting(false);

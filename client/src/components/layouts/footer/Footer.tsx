@@ -11,9 +11,9 @@ const productLinks = [
 
 const accountLinks = [
     { label: "Home", href: "#home" },
-    { label: "Log in", href: "/login" },
-    { label: "Sign up", href: "/signup" },
-    { label: "Guest Access", href: "/guest" },
+    { label: "Log in", action: "login" },
+    { label: "Sign up", action: "signup" },
+    { label: "Guest Access", action: "guest" },
 ];
 
 const legalLinks = [

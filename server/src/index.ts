@@ -1,15 +1,9 @@
-import express from "express";
+import { createApp } from "./app.js";
+import { env } from "./config/env.js";
+import { db } from "./db/index.js";
 
-const app = express();
+const app = createApp(db, { secureCookies: env.isProduction });
 
-app.use(express.json());
-
-app.get("/api/hello", (_req, res) => {
-  res.json({ status: "ok" });
-});
-
-const PORT = process.env.PORT || 8080;
-
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+app.listen(env.port, () => {
+  console.log(`Server running on port ${env.port}`);
 });

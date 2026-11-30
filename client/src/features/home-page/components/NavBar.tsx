@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import Logo from "@/components/common/Logo";
 import { Menu, X } from "lucide-react";
+import { useSignUpModal } from "@/features/auth/context/SignUpModalContext";
 
 const navLinks = [
     { label: "Home", href: "#home" },
@@ -13,6 +14,8 @@ const navLinks = [
 export default function NavBar() {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [activeLink, setActiveLink] = useState("#home");
+
+    const { openSignUp } = useSignUpModal();
 
     function handleNavClick(href: string) {
         setActiveLink(href);
@@ -80,7 +83,7 @@ export default function NavBar() {
                         Log in
                     </Button>
 
-                    <Button>
+                    <Button onClick={openSignUp}>
                         Get Started
                     </Button>
                 </div>
@@ -131,7 +134,7 @@ export default function NavBar() {
                             Log in
                         </Button>
 
-                        <Button size="lg">
+                        <Button size="lg" onClick={openSignUp}>
                             Get Started
                         </Button>
                     </div>

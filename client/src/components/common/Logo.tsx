@@ -30,7 +30,7 @@ export default function Logo({
 
             {showText && (
                 <span
-                    className="font-bold tracking-tight text-foreground text-[22px]"
+                    className="font-bold tracking-tight text-foreground text-[16px] md:text-[22px]"
                 >
                     EventSphere AI
                 </span>

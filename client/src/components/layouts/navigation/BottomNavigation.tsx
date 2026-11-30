@@ -1,5 +1,6 @@
 import { NavLink } from "react-router";
 import { navigationItems } from "./navigation-items";
+import AccountMenu from "../AccountMenu";
 
 export default function BottomNavigation() {
   return (
@@ -14,10 +15,9 @@ export default function BottomNavigation() {
             to={path}
             end
             className={({ isActive }) =>
-              `flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium transition-colors ${
-                isActive
-                  ? "text-primary"
-                  : "text-muted-foreground hover:text-foreground"
+              `flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium transition-colors ${isActive
+                ? "text-primary"
+                : "text-muted-foreground hover:text-foreground"
               }`
             }
           >
@@ -25,6 +25,8 @@ export default function BottomNavigation() {
             <span>{label}</span>
           </NavLink>
         ))}
+
+        <AccountMenu variant="mobile" />
       </div>
     </nav>
   );

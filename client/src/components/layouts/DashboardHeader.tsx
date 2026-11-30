@@ -1,4 +1,6 @@
 import Logo from "../common/Logo";
+import { useAuth } from "@/features/auth/context/AuthContext";
+import GuestModeBadge from "@/features/auth/components/GuestModeBadge";
 
 type DashboardHeaderProps = {
   userName?: string;
@@ -7,6 +9,8 @@ type DashboardHeaderProps = {
 export default function DashboardHeader({
   userName = "Guest",
 }: DashboardHeaderProps) {
+  const { user } = useAuth();
+
   const initials =
     userName === "Guest"
       ? "G"
@@ -22,9 +26,15 @@ export default function DashboardHeader({
       <div className="md:hidden">
         <Logo />
       </div>
+      <div className="flex items-center gap-4 md:gap-7">
+        {user?.accountType === "guest" && <GuestModeBadge />}
 
-      <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-primary/15 bg-primary/10 text-sm font-semibold text-primary">
-        {initials}
+        <div
+          className="flex size-10 shrink-0 items-center justify-center rounded-full border border-primary/15 bg-primary/10 text-sm font-semibold text-primary"
+          aria-label={`Signed in as ${userName}`}
+        >
+          {initials}
+        </div>
       </div>
     </header>
   );

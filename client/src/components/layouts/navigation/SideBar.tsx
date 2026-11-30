@@ -1,15 +1,13 @@
 import { NavLink } from "react-router";
 import Logo from "@/components/common/Logo";
 import { navigationItems } from "./navigation-items";
+import AccountMenu from "../AccountMenu";
 
 export default function Sidebar() {
     const mainItems = navigationItems.filter(
         (item) => item.path !== "/account",
     );
-    const accountItem = navigationItems.find(
-        (item) => item.path === "/account",
-    );
-
+    
     const linkClasses = (isActive: boolean) =>
         `flex h-12 items-center justify-center gap-4 rounded-xl px-4
      transition-colors lg:justify-start
@@ -57,9 +55,9 @@ export default function Sidebar() {
                 {mainItems.map(renderLink)}
             </nav>
 
-            {/* Account at the bottom */}
-            <div className="border-t border-border px-3 py-4 lg:px-5">
-                {accountItem && renderLink(accountItem)}
+            {/* Account dropdown */}
+            <div className="relative px-3 py-4 lg:px-5">
+                <AccountMenu variant="sidebar" />
             </div>
         </aside>
     );

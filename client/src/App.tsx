@@ -7,21 +7,39 @@ import Account from "./features/account/Account";
 import Analytics from "./features/analytics/Analytics";
 import CheckIn from "./features/check-in/CheckIn";
 import Events from "./features/events/Events";
+import ProtectedRoute from "./features/auth/components/ProtectedRout";
+import { Toaster } from "sonner";
+
 export default function App() {
   return (
-    <Routes>
+    <>    <Routes>
       <Route element={<RootLayout />}>
         <Route index element={<Home />} />
       </Route>
 
-      <Route element={<DashboardLayout />}>
-        <Route path="dashboard" element={<Dashboard />} />
-        <Route path="events" element={<Events />} />
-        <Route path="check-in" element={<CheckIn />} />
-        <Route path="analytics" element={<Analytics />} />
-        <Route path="account" element={<Account />} />
-      </Route >
-      
+      <Route element={<ProtectedRoute />}>
+        <Route element={<DashboardLayout />}>
+          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="events" element={<Events />} />
+          <Route path="check-in" element={<CheckIn />} />
+          <Route path="analytics" element={<Analytics />} />
+          <Route path="account" element={<Account />} />
+        </Route >
+      </Route>
+
     </Routes>
+      <Toaster
+        position="top-right"
+        duration={4000}
+        visibleToasts={3}
+        richColors
+        closeButton
+        toastOptions={{
+          classNames: {
+            error: "!bg-red-600 !text-white !border-red-600",
+          },
+        }}
+      />
+    </>
   );
 }

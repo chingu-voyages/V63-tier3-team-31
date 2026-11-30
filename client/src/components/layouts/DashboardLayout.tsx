@@ -11,7 +11,7 @@ export default function DashboardLayout() {
             </div>
 
             <div className="w-full md:w-auto md:ml-24 lg:ml-72.5">
-                <DashboardHeader userName="Guest" />
+                <DashboardHeader />
 
                 <main className="min-h-[calc(100dvh-72px)] pb-24 md:pb-0">
                     <Outlet />

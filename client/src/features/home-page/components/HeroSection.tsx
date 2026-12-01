@@ -1,10 +1,34 @@
 import { Button } from "@/components/ui/button";
 import DashboardPreview from "../previews/DashboardPreview";
 import MobileDashboardPreview from "../previews/MobileDashboardPreview";
+import { useSignUpModal } from "@/features/auth/context/SignUpModalContext";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ApiError } from "@/lib/ApiError";
 
 export default function HeroSection() {
+    const { openSignUp, handleGuestLogin } = useSignUpModal();
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    async function onGuestLogin() {
+        setIsSubmitting(true);
+
+        try {
+            await handleGuestLogin();
+        } catch (error) {
+            if (error instanceof ApiError) {
+                toast.error("Connection lost. Please try again", {
+                    id: "conneciton-lost",
+                });
+            }
+        } finally {
+            setIsSubmitting(false);
+        }
+    }
     return (
         <section id="home" className="gray-container landing-section lg:border-b">
+
+
             <div className="landing-container text-center">
 
                 <h1 className="hero-title mx-auto max-w-3xl">
@@ -20,12 +44,20 @@ export default function HeroSection() {
                 </p>
 
                 <div className="mt-8 flex flex-col sm:flex-row justify-center gap-3">
-                    <Button size="lg">
+                    <Button
+                        size="lg"
+                        onClick={openSignUp}
+                    >
                         Get Started
                     </Button>
 
-                    <Button size="lg" variant="outline">
-                        Continue as Guest
+                    <Button
+                        size="lg"
+                        variant="outline"
+                        disabled={isSubmitting}
+                        onClick={onGuestLogin}
+                    >
+                        {isSubmitting ? "Please wait..." : "Continue as Guest"}
                     </Button>
                 </div>
 

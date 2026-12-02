@@ -32,6 +32,30 @@ export async function getEventSummary(db: Db, userId: string) {
   return summary;
 }
 
+async function getUpcomingEventsForUser(db: Db, userId: string, limit: number) {
+  return db
+    .select()
+    .from(events)
+    .where(and(eq(events.userId, userId), eq(events.status, "upcoming")))
+    .orderBy(asc(events.startAt), asc(events.id))
+    .limit(limit);
+}
+
+async function getRecentActivitiesForUser(
+  db: Db,
+  userId: string,
+  limit: number,
+  offset = 0,
+) {
+  return db
+    .select()
+    .from(activityLogs)
+    .where(eq(activityLogs.userId, userId))
+    .orderBy(desc(activityLogs.createdAt), desc(activityLogs.id))
+    .limit(limit)
+    .offset(offset);
+}
+
 function parsePositiveInteger(value: unknown, defaultValue: number) {
   if (value === undefined) return defaultValue;
   if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
@@ -63,9 +87,23 @@ export function createDashboardController(db: Db, options: AuthOptions) {
       const session = await getSession(req, res);
       if (!session) return;
 
-      const dashboard = await getEventSummary(db, session.user.id);
+      const summary = await getEventSummary(db, session.user.id);
+      const upcomingEventsList = await getUpcomingEventsForUser(
+        db,
+        session.user.id,
+        2,
+      );
+      const recentActivities = await getRecentActivitiesForUser(
+        db,
+        session.user.id,
+        5,
+      );
 
-      res.status(200).json(dashboard);
+      res.status(200).json({
+        ...summary,
+        upcomingEventsList,
+        recentActivities,
+      });
     } catch (error) {
       console.error("get dashboard failed", error);
       res.status(500).json({ error: "Could not load dashboard" });
@@ -176,13 +214,12 @@ export function createDashboardController(db: Db, options: AuthOptions) {
         .from(activityLogs)
         .where(where);
 
-      const activities = await db
-        .select()
-        .from(activityLogs)
-        .where(where)
-        .orderBy(desc(activityLogs.createdAt), desc(activityLogs.id))
-        .limit(limit)
-        .offset(offset);
+      const activities = await getRecentActivitiesForUser(
+        db,
+        session.user.id,
+        limit,
+        offset,
+      );
 
       res.status(200).json({
         activities,

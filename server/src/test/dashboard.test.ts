@@ -60,28 +60,99 @@ describe("GET /api/dashboard", () => {
       ongoingEvents: 0,
       upcomingEvents: 0,
       completedEvents: 0,
+      upcomingEventsList: [],
+      recentActivities: [],
     });
   });
 
-  it("counts only the current user's events by status", async () => {
+  it("returns the complete summary, upcoming events, and recent activities for the current user", async () => {
     const browser = request.agent(createApp(testDb.db));
     const login = await browser.post("/api/auth/guest-login");
     const [otherUser] = await testDb.db.insert(users).values({}).returning();
 
-    await addEvent(login.body.user.id, "Upcoming event");
+    await addEvent(
+      login.body.user.id,
+      "First upcoming event",
+      "upcoming",
+      new Date("2026-12-10T18:00:00.000Z"),
+    );
+    await addEvent(
+      login.body.user.id,
+      "Second upcoming event",
+      "upcoming",
+      new Date("2026-12-11T18:00:00.000Z"),
+    );
+    await addEvent(
+      login.body.user.id,
+      "Third upcoming event",
+      "upcoming",
+      new Date("2026-12-12T18:00:00.000Z"),
+    );
     await addEvent(login.body.user.id, "Ongoing event", "ongoing");
     await addEvent(login.body.user.id, "Completed event", "completed");
     await addEvent(login.body.user.id, "Cancelled event", "cancelled");
-    await addEvent(otherUser.id, "Another user's event", "ongoing");
+    await addEvent(
+      otherUser.id,
+      "Another user's upcoming event",
+      "upcoming",
+      new Date("2026-12-09T18:00:00.000Z"),
+    );
+
+    for (let day = 1; day <= 6; day += 1) {
+      await addActivity(
+        login.body.user.id,
+        `Activity ${day}`,
+        new Date(`2026-12-0${day}T10:00:00.000Z`),
+      );
+    }
+    await addActivity(
+      otherUser.id,
+      "Another user's activity",
+      new Date("2026-12-07T10:00:00.000Z"),
+    );
 
     const res = await browser.get("/api/dashboard");
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      totalEvents: 4,
+      totalEvents: 6,
       ongoingEvents: 1,
-      upcomingEvents: 1,
+      upcomingEvents: 3,
       completedEvents: 1,
+      upcomingEventsList: [
+        expect.objectContaining({
+          name: "First upcoming event",
+          userId: login.body.user.id,
+          status: "upcoming",
+        }),
+        expect.objectContaining({
+          name: "Second upcoming event",
+          userId: login.body.user.id,
+          status: "upcoming",
+        }),
+      ],
+      recentActivities: [
+        expect.objectContaining({
+          message: "Activity 6",
+          userId: login.body.user.id,
+        }),
+        expect.objectContaining({
+          message: "Activity 5",
+          userId: login.body.user.id,
+        }),
+        expect.objectContaining({
+          message: "Activity 4",
+          userId: login.body.user.id,
+        }),
+        expect.objectContaining({
+          message: "Activity 3",
+          userId: login.body.user.id,
+        }),
+        expect.objectContaining({
+          message: "Activity 2",
+          userId: login.body.user.id,
+        }),
+      ],
     });
   });
 

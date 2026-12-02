@@ -74,6 +74,52 @@ describe("GET /api/dashboard", () => {
     });
   });
 
+  describe("GET /api/events/summary", () => {
+    it("returns zero when the current user has no events", async () => {
+      const browser = request.agent(createApp(testDb.db));
+      await browser.post("/api/auth/guest-login");
+
+      const res = await browser.get("/api/events/summary");
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        totalEvents: 0,
+        ongoingEvents: 0,
+        upcomingEvents: 0,
+        completedEvents: 0,
+      });
+    });
+
+    it("counts only the current user's events by status", async () => {
+      const browser = request.agent(createApp(testDb.db));
+      const login = await browser.post("/api/auth/guest-login");
+      const [otherUser] = await testDb.db.insert(users).values({}).returning();
+
+      await addEvent(login.body.user.id, "Upcoming event");
+      await addEvent(login.body.user.id, "Ongoing event", "ongoing");
+      await addEvent(login.body.user.id, "Completed event", "completed");
+      await addEvent(login.body.user.id, "Cancelled event", "cancelled");
+      await addEvent(otherUser.id, "Another user's event", "ongoing");
+
+      const res = await browser.get("/api/events/summary");
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        totalEvents: 4,
+        ongoingEvents: 1,
+        upcomingEvents: 1,
+        completedEvents: 1,
+      });
+    });
+
+    it("requires a valid session", async () => {
+      const res = await request(createApp(testDb.db)).get("/api/events/summary");
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: "Not signed in" });
+    });
+  });
+
   it("requires a valid session", async () => {
     const res = await request(createApp(testDb.db)).get("/api/dashboard");
 

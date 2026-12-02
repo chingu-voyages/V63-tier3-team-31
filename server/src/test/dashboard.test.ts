@@ -17,7 +17,11 @@ afterEach(async () => {
   await testDb.close();
 });
 
-async function addEvent(userId: string, name: string) {
+async function addEvent(
+  userId: string,
+  name: string,
+  status: "upcoming" | "ongoing" | "completed" | "cancelled" = "upcoming",
+) {
   await testDb.db.insert(events).values({
     userId,
     name,
@@ -28,6 +32,7 @@ async function addEvent(userId: string, name: string) {
     expectedAttendance: 50,
     ticketPrice: "0.00",
     currency: "USD",
+    status,
   });
 }
 
@@ -39,22 +44,34 @@ describe("GET /api/dashboard", () => {
     const res = await browser.get("/api/dashboard");
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ totalEvents: 0 });
+    expect(res.body).toEqual({
+      totalEvents: 0,
+      ongoingEvents: 0,
+      upcomingEvents: 0,
+      completedEvents: 0,
+    });
   });
 
-  it("counts only events belonging to the current user", async () => {
+  it("counts only the current user's events by status", async () => {
     const browser = request.agent(createApp(testDb.db));
     const login = await browser.post("/api/auth/guest-login");
     const [otherUser] = await testDb.db.insert(users).values({}).returning();
 
-    await addEvent(login.body.user.id, "First event");
-    await addEvent(login.body.user.id, "Second event");
-    await addEvent(otherUser.id, "Another user's event");
+    await addEvent(login.body.user.id, "Upcoming event");
+    await addEvent(login.body.user.id, "Ongoing event", "ongoing");
+    await addEvent(login.body.user.id, "Completed event", "completed");
+    await addEvent(login.body.user.id, "Cancelled event", "cancelled");
+    await addEvent(otherUser.id, "Another user's event", "ongoing");
 
     const res = await browser.get("/api/dashboard");
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ totalEvents: 2 });
+    expect(res.body).toEqual({
+      totalEvents: 4,
+      ongoingEvents: 1,
+      upcomingEvents: 1,
+      completedEvents: 1,
+    });
   });
 
   it("requires a valid session", async () => {

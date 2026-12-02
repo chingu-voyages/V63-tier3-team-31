@@ -1,7 +1,13 @@
 import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
 import { users } from "../db/schema/users.js";
-import { createSession, revokeSession, validateSession } from "../services/session.service.js";
+import {
+  createSession,
+  findSessionHost,
+  revokeSession,
+  validateSession,
+} from "../services/session.service.js";
+import { deleteGuest } from "../services/guest.service.js";
 import { createSessionCookie, type AuthOptions } from "../helper/sessionCookie.js";
 
 type UserRow = typeof users.$inferSelect;
@@ -63,11 +69,19 @@ export function createAuthController(db: Db, options: AuthOptions) {
     }
   }
 
-  /** DELETE /me: Signs out by ending this browser's Session and clearing its cookie. Idempotent. */
+  /**
+   * DELETE /me: Signs out and clears the cookie. Idempotent.
+   * A Registered Host only loses this browser's Session. A Guest can never get back in,
+   * so the Guest and all their data (Events, Attendees, Sessions) are deleted.
+   */
   async function signOut(req: Request, res: Response) {
     try {
       const token = cookie.read(req);
-      if (token) await revokeSession(db, token);
+      if (token) {
+        const host = await findSessionHost(db, token);
+        const deleted = host?.accountType === "guest" && (await deleteGuest(db, host.id));
+        if (!deleted) await revokeSession(db, token);
+      }
       cookie.clear(res);
       res.status(204).end();
     } catch (error) {

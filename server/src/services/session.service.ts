@@ -69,3 +69,15 @@ export async function revokeSession(db: Db, token: string) {
     .set({ revokedAt: new Date() })
     .where(and(eq(sessions.tokenHash, hashToken(token)), isNull(sessions.revokedAt)));
 }
+
+/** The Host a token's Session belongs to, whatever state that Session is in (expired, revoked or active). */
+export async function findSessionHost(db: Db, token: string) {
+  const [row] = await db
+    .select({ id: users.id, accountType: users.accountType })
+    .from(sessions)
+    .innerJoin(users, eq(sessions.userId, users.id))
+    .where(eq(sessions.tokenHash, hashToken(token)))
+    .limit(1);
+
+  return row ?? null;
+}

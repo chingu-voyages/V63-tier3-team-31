@@ -2,6 +2,7 @@ import { Router } from "express";
 import type { Db } from "../db/types.js";
 import type { AuthOptions } from "../helper/sessionCookie.js";
 import { createAuthRouter } from "./auth.routes.js";
+import { createDashboardRouter } from "./dashboard.routes.js";
 
 /** Every route under /api. */
 export function createApiRouter(db: Db, options: AuthOptions) {
@@ -12,6 +13,7 @@ export function createApiRouter(db: Db, options: AuthOptions) {
   });
 
   router.use("/auth", createAuthRouter(db, options));
+  router.use("/dashboard", createDashboardRouter(db, options));
 
   return router;
 }

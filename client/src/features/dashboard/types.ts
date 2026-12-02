@@ -33,3 +33,61 @@ export interface DashboardData {
   upcomingEvents: DashboardEvent[];
   recentActivity: ActivityItem[];
 }
+
+export type ActivityActionType =
+  | "event_created"
+  | "event_status_changed"
+  | "attendee_added"
+  | "attendee_checked_in"
+  | "check_in_reversed";
+
+export interface EventSummaryResponse {
+  totalEvents: number;
+  ongoingEvents: number;
+  upcomingEvents: number;
+  completedEvents: number;
+}
+
+export interface EventResponse {
+  id: string;
+  userId: string;
+  name: string;
+  description: string;
+  venue: string | null;
+  eventType: "physical" | "virtual";
+  startAt: string;
+  endAt: string;
+  expectedAttendance: number;
+  ticketPrice: string;
+  currency: string;
+  status: DashboardEvent["status"];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export interface EventsResponse {
+  events: EventResponse[];
+  pagination: PaginationMeta;
+}
+
+export interface RecentActivityResponseItem {
+  id: string;
+  userId: string;
+  eventId: string | null;
+  attendeeId: string | null;
+  actionType: ActivityActionType;
+  createdAt: string;
+  message: string;
+}
+
+export interface RecentActivitiesResponse {
+  activities: RecentActivityResponseItem[];
+  pagination: PaginationMeta;
+}

@@ -31,7 +31,7 @@ export default function UpcomingSection({
         </div>
       ) : (
         <div className="grid gap-4 grid-cols-1 md:grid-cols-2">
-          {events.slice(0, 2).map((event) => (
+          {events.map((event) => (
             <UpcomingEventCard key={event.id} event={event} />
           ))}
         </div>

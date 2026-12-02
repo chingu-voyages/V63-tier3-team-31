@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "@jest/globals";
 import request from "supertest";
 import { users } from "../db/schema/users.js";
 import { events } from "../db/schema/events.js";
+import { activityLogs } from "../db/schema/activityLogs.js";
 import { createApp } from "../app.js";
 import { createTestDb } from "./createTestDb.js";
 
@@ -34,6 +35,15 @@ async function addEvent(
     ticketPrice: "0.00",
     currency: "USD",
     status,
+  });
+}
+
+async function addActivity(userId: string, message: string, createdAt: Date) {
+  await testDb.db.insert(activityLogs).values({
+    userId,
+    actionType: "event_created",
+    message,
+    createdAt,
   });
 }
 
@@ -197,6 +207,73 @@ describe("GET /api/events", () => {
       limit: 2,
       totalItems: 3,
       totalPages: 2,
+    });
+  });
+
+  describe("GET /api/recent-activities", () => {
+    it("returns the current user's activities with pagination", async () => {
+      const browser = request.agent(createApp(testDb.db));
+      const login = await browser.post("/api/auth/guest-login");
+      const [otherUser] = await testDb.db.insert(users).values({}).returning();
+
+      await addActivity(
+        login.body.user.id,
+        "Oldest activity",
+        new Date("2026-12-01T10:00:00.000Z"),
+      );
+      await addActivity(
+        login.body.user.id,
+        "Middle activity",
+        new Date("2026-12-02T10:00:00.000Z"),
+      );
+      await addActivity(
+        login.body.user.id,
+        "Newest activity",
+        new Date("2026-12-03T10:00:00.000Z"),
+      );
+      await addActivity(
+        otherUser.id,
+        "Another user's activity",
+        new Date("2026-12-04T10:00:00.000Z"),
+      );
+
+      const res = await browser.get("/api/recent-activities?page=2&limit=2");
+
+      expect(res.status).toBe(200);
+      expect(
+        res.body.activities.map((activity: { message: string }) => activity.message),
+      ).toEqual(["Oldest activity"]);
+      expect(res.body.pagination).toEqual({
+        page: 2,
+        limit: 2,
+        totalItems: 3,
+        totalPages: 2,
+      });
+    });
+
+    it("returns an empty list when the current user has no activities", async () => {
+      const browser = request.agent(createApp(testDb.db));
+      await browser.post("/api/auth/guest-login");
+
+      const res = await browser.get("/api/recent-activities");
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        activities: [],
+        pagination: {
+          page: 1,
+          limit: 10,
+          totalItems: 0,
+          totalPages: 0,
+        },
+      });
+    });
+
+    it("requires a valid session", async () => {
+      const res = await request(createApp(testDb.db)).get("/api/recent-activities");
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: "Not signed in" });
     });
   });
 

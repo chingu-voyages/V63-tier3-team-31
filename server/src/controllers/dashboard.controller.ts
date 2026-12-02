@@ -1,6 +1,7 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
+import { activityLogs } from "../db/schema/activityLogs.js";
 import { events } from "../db/schema/events.js";
 import { validateSession } from "../services/session.service.js";
 import {
@@ -150,5 +151,53 @@ export function createDashboardController(db: Db, options: AuthOptions) {
     }
   }
 
-  return { getDashboard, getEventsSummary, getEvents };
+  /** GET /api/recent-activities: Returns the current user's activity log. */
+  async function getRecentActivities(req: Request, res: Response) {
+    try {
+      const session = await getSession(req, res);
+      if (!session) return;
+
+      const page = parsePositiveInteger(req.query.page, 1);
+      const limit = parsePositiveInteger(req.query.limit, 10);
+      if (page === null || limit === null) {
+        res.status(400).json({ error: "Page and limit must be positive integers" });
+        return;
+      }
+
+      const offset = (page - 1) * limit;
+      if (!Number.isSafeInteger(offset)) {
+        res.status(400).json({ error: "Page and limit are too large" });
+        return;
+      }
+
+      const where = eq(activityLogs.userId, session.user.id);
+      const [countResult] = await db
+        .select({ totalItems: count() })
+        .from(activityLogs)
+        .where(where);
+
+      const activities = await db
+        .select()
+        .from(activityLogs)
+        .where(where)
+        .orderBy(desc(activityLogs.createdAt), desc(activityLogs.id))
+        .limit(limit)
+        .offset(offset);
+
+      res.status(200).json({
+        activities,
+        pagination: {
+          page,
+          limit,
+          totalItems: countResult.totalItems,
+          totalPages: Math.ceil(countResult.totalItems / limit),
+        },
+      });
+    } catch (error) {
+      console.error("get recent activities failed", error);
+      res.status(500).json({ error: "Could not load recent activities" });
+    }
+  }
+
+  return { getDashboard, getEventsSummary, getEvents, getRecentActivities };
 }

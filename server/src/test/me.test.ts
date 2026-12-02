@@ -2,6 +2,9 @@ import request from "supertest";
 import { eq } from "drizzle-orm";
 import { sessions } from "../db/schema/sessions.js";
 import { users } from "../db/schema/users.js";
+import { events } from "../db/schema/events.js";
+import { attendees } from "../db/schema/attendees.js";
+import { activityLogs } from "../db/schema/activityLogs.js";
 import { createSession } from "../services/session.service.js";
 import { createApp } from "../app.js";
 import { createTestDb } from "./createTestDb.js";
@@ -24,6 +27,36 @@ function sessionCookie(res: request.Response, name = "session"): string | undefi
 }
 
 const DAY = 24 * 60 * 60 * 1000;
+
+/** Gives a Host one Event with one Attendee and an activity log entry. */
+async function seedEventFor(userId: string) {
+  const [event] = await testDb.db
+    .insert(events)
+    .values({
+      userId,
+      name: "Launch party",
+      description: "Product launch",
+      eventType: "physical",
+      startAt: new Date(Date.now() + DAY),
+      endAt: new Date(Date.now() + 2 * DAY),
+      expectedAttendance: 50,
+      ticketPrice: "0.00",
+      currency: "USD",
+    })
+    .returning();
+  const [attendee] = await testDb.db
+    .insert(attendees)
+    .values({ eventId: event.id, name: "Sam Lee", registrationId: "REG-1" })
+    .returning();
+  await testDb.db.insert(activityLogs).values({
+    userId,
+    eventId: event.id,
+    attendeeId: attendee.id,
+    actionType: "attendee_added",
+    message: "Added Sam Lee",
+  });
+  return { event, attendee };
+}
 
 describe("GET /api/auth/me", () => {
   it("returns the signed-in Guest", async () => {
@@ -104,9 +137,9 @@ describe("GET /api/auth/me", () => {
 });
 
 describe("DELETE /api/auth/me", () => {
-  it("signs out: revokes the Session and clears the cookie", async () => {
+  it("clears the cookie", async () => {
     const browser = request.agent(createApp(testDb.db));
-    const login = await browser.post("/api/auth/guest-login");
+    await browser.post("/api/auth/guest-login");
 
     const res = await browser.delete("/api/auth/me");
 
@@ -116,13 +149,65 @@ describe("DELETE /api/auth/me", () => {
     expect(cleared).toMatch(/Expires=Thu, 01 Jan 1970/);
     expect(cleared).toMatch(/Path=\//);
     expect(cleared).toMatch(/HttpOnly/i);
+  });
+
+  it("Registered Host: revokes the Session but keeps the Host and their data", async () => {
+    const [host] = await testDb.db.insert(users).values({ accountType: "registered" }).returning();
+    const { token } = await createSession(testDb.db, host.id);
+    const { event } = await seedEventFor(host.id);
+
+    await request(createApp(testDb.db)).delete("/api/auth/me").set("Cookie", `session=${token}`);
 
     const [stored] = await testDb.db.select().from(sessions);
     expect(stored.revokedAt).not.toBeNull();
+    expect(await testDb.db.select().from(users)).toHaveLength(1);
+    expect(await testDb.db.select().from(events)).toEqual([event]);
+    expect(await testDb.db.select().from(attendees)).toHaveLength(1);
+    expect(await testDb.db.select().from(activityLogs)).toHaveLength(1);
+  });
 
-    // The Host and their data stay; only the Session ends.
-    const [host] = await testDb.db.select().from(users);
-    expect(host.id).toBe(login.body.user.id);
+  it("Guest: deletes the Guest with their Events, Attendees, activity and Sessions", async () => {
+    const browser = request.agent(createApp(testDb.db));
+    const login = await browser.post("/api/auth/guest-login");
+    await seedEventFor(login.body.user.id);
+
+    const res = await browser.delete("/api/auth/me");
+
+    expect(res.status).toBe(204);
+    expect(await testDb.db.select().from(users)).toHaveLength(0);
+    expect(await testDb.db.select().from(sessions)).toHaveLength(0);
+    expect(await testDb.db.select().from(events)).toHaveLength(0);
+    expect(await testDb.db.select().from(attendees)).toHaveLength(0);
+    expect(await testDb.db.select().from(activityLogs)).toHaveLength(0);
+  });
+
+  it("Guest: leaves other Hosts' data alone", async () => {
+    const app = createApp(testDb.db);
+    const leaving = request.agent(app);
+    const staying = request.agent(app);
+    const leaver = await leaving.post("/api/auth/guest-login");
+    const stayer = await staying.post("/api/auth/guest-login");
+    await seedEventFor(leaver.body.user.id);
+    const { event, attendee } = await seedEventFor(stayer.body.user.id);
+
+    await leaving.delete("/api/auth/me");
+
+    const [remaining] = await testDb.db.select().from(users);
+    expect(remaining.id).toBe(stayer.body.user.id);
+    expect(await testDb.db.select().from(events)).toEqual([event]);
+    expect(await testDb.db.select().from(attendees)).toEqual([attendee]);
+    expect((await staying.get("/api/auth/me")).status).toBe(200);
+  });
+
+  it("Guest: is deleted even when their Session has already expired", async () => {
+    const app = createApp(testDb.db);
+    const login = await request(app).post("/api/auth/guest-login");
+    const cookie = sessionCookie(login)!.split(";")[0];
+    await testDb.db.update(sessions).set({ expiresAt: new Date(Date.now() - 1000) });
+
+    await request(app).delete("/api/auth/me").set("Cookie", cookie);
+
+    expect(await testDb.db.select().from(users)).toHaveLength(0);
   });
 
   it("makes the old token unusable even if the browser kept it", async () => {

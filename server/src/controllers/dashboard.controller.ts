@@ -1,4 +1,4 @@
-import { count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, sql } from "drizzle-orm";
 import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
 import { events } from "../db/schema/events.js";
@@ -29,6 +29,14 @@ export async function getEventSummary(db: Db, userId: string) {
     .where(eq(events.userId, userId));
 
   return summary;
+}
+
+function parsePositiveInteger(value: unknown, defaultValue: number) {
+  if (value === undefined) return defaultValue;
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
+
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
 export function createDashboardController(db: Db, options: AuthOptions) {
@@ -78,5 +86,69 @@ export function createDashboardController(db: Db, options: AuthOptions) {
     }
   }
 
-  return { getDashboard, getEventsSummary };
+  /** GET /api/events: Returns the current user's events with pagination. */
+  async function getEvents(req: Request, res: Response) {
+    try {
+      const session = await getSession(req, res);
+      if (!session) return;
+
+      const requestedStatus = req.query.status;
+      if (
+        requestedStatus !== undefined &&
+        requestedStatus !== "ongoing" &&
+        requestedStatus !== "upcoming"
+      ) {
+        res.status(400).json({ error: "Status must be ongoing or upcoming" });
+        return;
+      }
+
+      const page = parsePositiveInteger(req.query.page, 1);
+      const limit = parsePositiveInteger(req.query.limit, 10);
+      if (page === null || limit === null) {
+        res.status(400).json({ error: "Page and limit must be positive integers" });
+        return;
+      }
+
+      const offset = (page - 1) * limit;
+      if (!Number.isSafeInteger(offset)) {
+        res.status(400).json({ error: "Page and limit are too large" });
+        return;
+      }
+
+      const where = requestedStatus
+        ? and(
+            eq(events.userId, session.user.id),
+            eq(events.status, requestedStatus),
+          )
+        : eq(events.userId, session.user.id);
+
+      const [countResult] = await db
+        .select({ totalItems: count() })
+        .from(events)
+        .where(where);
+
+      const eventList = await db
+        .select()
+        .from(events)
+        .where(where)
+        .orderBy(asc(events.startAt), asc(events.id))
+        .limit(limit)
+        .offset(offset);
+
+      res.status(200).json({
+        events: eventList,
+        pagination: {
+          page,
+          limit,
+          totalItems: countResult.totalItems,
+          totalPages: Math.ceil(countResult.totalItems / limit),
+        },
+      });
+    } catch (error) {
+      console.error("get events failed", error);
+      res.status(500).json({ error: "Could not load events" });
+    }
+  }
+
+  return { getDashboard, getEventsSummary, getEvents };
 }

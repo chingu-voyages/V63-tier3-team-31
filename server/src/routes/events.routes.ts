@@ -7,6 +7,7 @@ export function createEventsRouter(db: Db, options: AuthOptions) {
   const router = Router();
   const dashboard = createDashboardController(db, options);
 
+  router.get("/", dashboard.getEvents);
   router.get("/summary", dashboard.getEventsSummary);
 
   return router;

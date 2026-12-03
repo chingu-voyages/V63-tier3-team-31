@@ -15,6 +15,7 @@ export function createEventsRouter(db: Db, options: AuthOptions) {
   router.get("/summary", dashboard.getEventsSummary);
   router.get("/:id", dashboard.getEventById);
   router.post("/", requireAuth, eventsController.create);
+  router.delete("/:id", requireAuth, eventsController.remove);
 
   return router;
 }

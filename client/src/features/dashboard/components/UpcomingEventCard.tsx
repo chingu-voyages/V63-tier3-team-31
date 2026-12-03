@@ -1,4 +1,5 @@
 import type { DashboardEvent } from "../types";
+import EventImage from "./EventImage";
 
 interface UpcomingEventCardProps {
   event: DashboardEvent;
@@ -8,13 +9,7 @@ export default function UpcomingEventCard({ event }: UpcomingEventCardProps) {
   return (
     <article className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
       <div className="relative h-44 w-full bg-muted">
-        {event.imageUrl ? (
-          <img
-            src={event.imageUrl}
-            alt={event.title}
-            className="h-full w-full object-cover"
-          />
-        ) : null}
+        <EventImage src={event.imageUrl} alt={event.title} className="h-full w-full" />
 
         <span className="caption-text absolute left-3 top-3 rounded-full bg-primary px-3 py-1 text-primary-foreground">
           Upcoming

@@ -60,6 +60,8 @@ export interface EventResponse {
   expectedAttendance: number;
   ticketPrice: string;
   currency: string;
+  registrationLink: string | null;
+  imageUrl: string | null;
   status: DashboardEvent["status"];
   createdAt: string;
   updatedAt: string;

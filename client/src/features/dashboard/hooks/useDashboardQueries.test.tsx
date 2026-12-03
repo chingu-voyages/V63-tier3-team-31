@@ -44,6 +44,8 @@ function createEvent(overrides: Partial<EventResponse> = {}): EventResponse {
     expectedAttendance: 40,
     ticketPrice: "0",
     currency: "USD",
+    registrationLink: null,
+    imageUrl: null,
     status: "ongoing",
     createdAt: "2025-05-01T12:00:00.000Z",
     updatedAt: "2025-05-01T12:00:00.000Z",

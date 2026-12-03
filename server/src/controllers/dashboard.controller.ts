@@ -1,28 +1,39 @@
-import { and, asc, count, desc, eq, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  sql,
+} from "drizzle-orm";
 import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
 import { activityLogs } from "../db/schema/activityLogs.js";
 import { events } from "../db/schema/events.js";
+import { eventStatusAt, isEventStatus } from "../helper/eventStatus.js";
 import { validateSession } from "../services/session.service.js";
 import {
   createSessionCookie,
   type AuthOptions,
 } from "../helper/sessionCookie.js";
 
-export async function getEventSummary(db: Db, userId: string) {
+export async function getEventSummary(db: Db, userId: string, now: Date) {
+  const status = eventStatusAt(now);
+
   const [summary] = await db
     .select({
       totalEvents: count(),
       ongoingEvents:
-        sql<number>`count(*) filter (where ${events.status} = 'ongoing')`.mapWith(
+        sql<number>`count(*) filter (where ${status} = 'ongoing')`.mapWith(
           Number,
         ),
       upcomingEvents:
-        sql<number>`count(*) filter (where ${events.status} = 'upcoming')`.mapWith(
+        sql<number>`count(*) filter (where ${status} = 'upcoming')`.mapWith(
           Number,
         ),
       completedEvents:
-        sql<number>`count(*) filter (where ${events.status} = 'completed')`.mapWith(
+        sql<number>`count(*) filter (where ${status} = 'completed')`.mapWith(
           Number,
         ),
     })
@@ -32,11 +43,21 @@ export async function getEventSummary(db: Db, userId: string) {
   return summary;
 }
 
-async function getUpcomingEventsForUser(db: Db, userId: string, limit: number) {
+async function getUpcomingEventsForUser(
+  db: Db,
+  userId: string,
+  limit: number,
+  now: Date,
+) {
+  const status = eventStatusAt(now);
+
   return db
-    .select()
+    .select({
+      ...getTableColumns(events),
+      status,
+    })
     .from(events)
-    .where(and(eq(events.userId, userId), eq(events.status, "upcoming")))
+    .where(and(eq(events.userId, userId), eq(status, "upcoming")))
     .orderBy(asc(events.startAt), asc(events.id))
     .limit(limit);
 }
@@ -87,11 +108,13 @@ export function createDashboardController(db: Db, options: AuthOptions) {
       const session = await getSession(req, res);
       if (!session) return;
 
-      const summary = await getEventSummary(db, session.user.id);
+      const now = new Date();
+      const summary = await getEventSummary(db, session.user.id, now);
       const upcomingEventsList = await getUpcomingEventsForUser(
         db,
         session.user.id,
         2,
+        now,
       );
       const recentActivities = await getRecentActivitiesForUser(
         db,
@@ -116,7 +139,8 @@ export function createDashboardController(db: Db, options: AuthOptions) {
       const session = await getSession(req, res);
       if (!session) return;
 
-      const summary = await getEventSummary(db, session.user.id);
+      const now = new Date();
+      const summary = await getEventSummary(db, session.user.id, now);
 
       res.status(200).json(summary);
     } catch (error) {
@@ -132,12 +156,8 @@ export function createDashboardController(db: Db, options: AuthOptions) {
       if (!session) return;
 
       const requestedStatus = req.query.status;
-      if (
-        requestedStatus !== undefined &&
-        requestedStatus !== "ongoing" &&
-        requestedStatus !== "upcoming"
-      ) {
-        res.status(400).json({ error: "Status must be ongoing or upcoming" });
+      if (requestedStatus !== undefined && !isEventStatus(requestedStatus)) {
+        res.status(400).json({ error: "Status is invalid" });
         return;
       }
 
@@ -154,10 +174,12 @@ export function createDashboardController(db: Db, options: AuthOptions) {
         return;
       }
 
+      const now = new Date();
+      const status = eventStatusAt(now);
       const where = requestedStatus
         ? and(
             eq(events.userId, session.user.id),
-            eq(events.status, requestedStatus),
+            eq(status, requestedStatus),
           )
         : eq(events.userId, session.user.id);
 
@@ -167,7 +189,10 @@ export function createDashboardController(db: Db, options: AuthOptions) {
         .where(where);
 
       const eventList = await db
-        .select()
+        .select({
+          ...getTableColumns(events),
+          status,
+        })
         .from(events)
         .where(where)
         .orderBy(asc(events.startAt), asc(events.id))

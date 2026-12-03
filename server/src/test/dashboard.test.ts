@@ -8,6 +8,11 @@ import { createTestDb } from "./createTestDb.js";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+const at = (offset: number) => new Date(Date.now() + offset);
+
 let testDb: TestDb;
 
 beforeEach(async () => {
@@ -18,19 +23,35 @@ afterEach(async () => {
   await testDb.close();
 });
 
+function datesForStatus(
+  status: "upcoming" | "ongoing" | "completed" | "cancelled",
+) {
+  if (status === "ongoing") {
+    return { startAt: at(-HOUR), endAt: at(HOUR) };
+  }
+
+  if (status === "completed") {
+    return { startAt: at(-2 * HOUR), endAt: at(-HOUR) };
+  }
+
+  return { startAt: at(DAY), endAt: at(DAY + HOUR) };
+}
+
 async function addEvent(
   userId: string,
   name: string,
   status: "upcoming" | "ongoing" | "completed" | "cancelled" = "upcoming",
-  startAt = new Date("2026-12-10T18:00:00.000Z"),
+  startAt?: Date,
 ) {
+  const dates = datesForStatus(status);
+
   await testDb.db.insert(events).values({
     userId,
     name,
     description: `${name} description`,
     eventType: "physical",
-    startAt,
-    endAt: new Date(startAt.getTime() + 3 * 60 * 60 * 1000),
+    startAt: startAt ?? dates.startAt,
+    endAt: startAt ? new Date(startAt.getTime() + HOUR) : dates.endAt,
     expectedAttendance: 50,
     ticketPrice: "0.00",
     currency: "USD",
@@ -74,19 +95,19 @@ describe("GET /api/dashboard", () => {
       login.body.user.id,
       "First upcoming event",
       "upcoming",
-      new Date("2026-12-10T18:00:00.000Z"),
+      at(DAY),
     );
     await addEvent(
       login.body.user.id,
       "Second upcoming event",
       "upcoming",
-      new Date("2026-12-11T18:00:00.000Z"),
+      at(2 * DAY),
     );
     await addEvent(
       login.body.user.id,
       "Third upcoming event",
       "upcoming",
-      new Date("2026-12-12T18:00:00.000Z"),
+      at(3 * DAY),
     );
     await addEvent(login.body.user.id, "Ongoing event", "ongoing");
     await addEvent(login.body.user.id, "Completed event", "completed");
@@ -95,7 +116,7 @@ describe("GET /api/dashboard", () => {
       otherUser.id,
       "Another user's upcoming event",
       "upcoming",
-      new Date("2026-12-09T18:00:00.000Z"),
+      at(4 * DAY),
     );
 
     for (let day = 1; day <= 6; day += 1) {
@@ -237,6 +258,53 @@ describe("GET /api/events", () => {
     expect(upcoming.body.pagination.totalItems).toBe(1);
   });
 
+  it("returns derived statuses and preserves cancelled events", async () => {
+    const browser = request.agent(createApp(testDb.db));
+    const login = await browser.post("/api/auth/guest-login");
+
+    await addEvent(
+      login.body.user.id,
+      "Stored completed, future",
+      "completed",
+      at(DAY),
+    );
+    await addEvent(
+      login.body.user.id,
+      "Stored upcoming, ongoing",
+      "upcoming",
+      at(-HOUR / 2),
+    );
+    await addEvent(
+      login.body.user.id,
+      "Stored upcoming, completed",
+      "upcoming",
+      at(-2 * HOUR),
+    );
+    await addEvent(
+      login.body.user.id,
+      "Cancelled event",
+      "cancelled",
+      at(-HOUR),
+    );
+
+    const res = await browser.get("/api/events");
+
+    expect(res.status).toBe(200);
+    expect(
+      Object.fromEntries(
+        res.body.events.map((event: { name: string; status: string }) => [
+          event.name,
+          event.status,
+        ]),
+      ),
+    ).toEqual({
+      "Stored completed, future": "upcoming",
+      "Stored upcoming, ongoing": "ongoing",
+      "Stored upcoming, completed": "completed",
+      "Cancelled event": "cancelled",
+    });
+  });
+
   it("paginates only the current user's events", async () => {
     const browser = request.agent(createApp(testDb.db));
     const login = await browser.post("/api/auth/guest-login");
@@ -246,25 +314,25 @@ describe("GET /api/events", () => {
       login.body.user.id,
       "First event",
       "upcoming",
-      new Date("2026-12-10T18:00:00.000Z"),
+      at(DAY),
     );
     await addEvent(
       login.body.user.id,
       "Second event",
       "upcoming",
-      new Date("2026-12-11T18:00:00.000Z"),
+      at(2 * DAY),
     );
     await addEvent(
       login.body.user.id,
       "Third event",
       "upcoming",
-      new Date("2026-12-12T18:00:00.000Z"),
+      at(3 * DAY),
     );
     await addEvent(
       otherUser.id,
       "Another user's event",
       "upcoming",
-      new Date("2026-12-09T18:00:00.000Z"),
+      at(4 * DAY),
     );
 
     const res = await browser.get("/api/events?page=2&limit=2");

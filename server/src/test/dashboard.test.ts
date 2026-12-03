@@ -450,6 +450,63 @@ describe("GET /api/events", () => {
     });
   });
 
+  describe("GET /api/events/:id", () => {
+    it("returns an event owned by the authenticated user", async () => {
+      const browser = request.agent(createApp(testDb.db));
+      const login = await browser.post("/api/auth/guest-login");
+      const [event] = await addEvent(
+        login.body.user.id,
+        "My event details",
+        "upcoming",
+      );
+
+      const res = await browser.get(`/api/events/${event.id}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(
+        expect.objectContaining({
+          id: event.id,
+          userId: login.body.user.id,
+          name: "My event details",
+          status: "upcoming",
+        }),
+      );
+    });
+
+    it("returns the same not-found response for another user's event", async () => {
+      const browser = request.agent(createApp(testDb.db));
+      await browser.post("/api/auth/guest-login");
+      const [otherUser] = await testDb.db.insert(users).values({}).returning();
+      const [event] = await addEvent(otherUser.id, "Private event");
+
+      const res = await browser.get(`/api/events/${event.id}`);
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: "Event not found" });
+    });
+
+    it("returns not found when the event does not exist", async () => {
+      const browser = request.agent(createApp(testDb.db));
+      await browser.post("/api/auth/guest-login");
+
+      const res = await browser.get(
+        "/api/events/00000000-0000-4000-8000-000000000000",
+      );
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: "Event not found" });
+    });
+
+    it("requires a valid session", async () => {
+      const res = await request(createApp(testDb.db)).get(
+        "/api/events/00000000-0000-4000-8000-000000000000",
+      );
+
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: "Not signed in" });
+    });
+  });
+
   it("paginates only the current user's events", async () => {
     const browser = request.agent(createApp(testDb.db));
     const login = await browser.post("/api/auth/guest-login");

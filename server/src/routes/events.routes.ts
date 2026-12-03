@@ -9,6 +9,7 @@ export function createEventsRouter(db: Db, options: AuthOptions) {
 
   router.get("/", dashboard.getEvents);
   router.get("/summary", dashboard.getEventsSummary);
+  router.get("/:id", dashboard.getEventById);
 
   return router;
 }

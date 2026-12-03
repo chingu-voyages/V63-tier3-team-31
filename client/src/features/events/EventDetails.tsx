@@ -1,11 +1,14 @@
-import { useEffect, useRef } from "react";
-import { ArrowLeft, CalendarDays, MapPin, Ticket, Users } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, CalendarDays, MapPin, Ticket, Trash2, Users } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router";
 
 import DashboardErrorState from "@/features/dashboard/components/DashboardErrorState";
 import { formatEventDateRange } from "@/features/dashboard/services/dashboardMappers";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { ApiError } from "@/lib/ApiError";
+import { showMessage } from "@/lib/showMessage";
+import DeleteEventDialog from "./components/DeleteEventDialog";
+import { useDeleteEvent } from "./hooks/useDeleteEvent";
 import { useEventDetails } from "./hooks/useEventsQueries";
 
 const statusStyles = {
@@ -60,6 +63,42 @@ export default function EventDetails() {
   const isUnauthorized =
     query.error instanceof ApiError && query.error.status === 401;
   const hasHandledUnauthorized = useRef(false);
+  const navigate = useNavigate();
+  const deleteEvent = useDeleteEvent();
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  const closeDeleteDialog = useCallback(() => {
+    setIsDeleteDialogOpen(false);
+    setDeleteError("");
+  }, []);
+
+  async function handleConfirmDelete(eventId: string) {
+    setDeleteError("");
+    try {
+      await deleteEvent.mutateAsync(eventId);
+      showMessage("success", "Event deleted", "delete-event-success");
+      navigate("/events", { replace: true });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        showMessage("info", "This event was already deleted", "delete-event-error");
+        navigate("/events", { replace: true });
+        return;
+      }
+      if (error instanceof ApiError && error.status === 401) {
+        showMessage("error", "Your session has expired. Please sign in again.", "delete-event-error");
+        closeDeleteDialog();
+        void refreshUser();
+        return;
+      }
+      // apiFetch throws an ApiError without a status when the request never reached the server.
+      setDeleteError(
+        error instanceof ApiError && error.status === undefined
+          ? "Connection lost. Please try again."
+          : "Could not delete the event. Please try again.",
+      );
+    }
+  }
 
   useEffect(() => {
     if (!isUnauthorized || hasHandledUnauthorized.current) {
@@ -122,11 +161,21 @@ export default function EventDetails() {
             <h1 className="min-w-0 wrap-break-word text-2xl font-bold text-foreground sm:text-3xl">
               {event.name}
             </h1>
-            <span
-              className={`shrink-0 rounded-full px-3 py-1 text-sm font-medium ${statusStyles[event.status]}`}
-            >
-              {statusLabel}
-            </span>
+            <div className="flex shrink-0 items-center gap-3">
+              <span
+                className={`rounded-full px-3 py-1 text-sm font-medium ${statusStyles[event.status]}`}
+              >
+                {statusLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsDeleteDialogOpen(true)}
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-destructive/30 bg-card px-3 text-sm font-medium text-destructive transition hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30"
+              >
+                <Trash2 className="size-4" />
+                Delete event
+              </button>
+            </div>
           </div>
           <p className="flex items-start gap-2 text-muted-foreground">
             <CalendarDays className="mt-0.5 size-5 shrink-0" />
@@ -194,6 +243,16 @@ export default function EventDetails() {
           </dl>
         </div>
       </article>
+
+      {isDeleteDialogOpen && (
+        <DeleteEventDialog
+          eventName={event.name}
+          isDeleting={deleteEvent.isPending}
+          error={deleteError}
+          onConfirm={() => void handleConfirmDelete(event.id)}
+          onClose={closeDeleteDialog}
+        />
+      )}
     </div>
   );
 }

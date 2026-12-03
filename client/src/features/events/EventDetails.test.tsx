@@ -49,6 +49,8 @@ const event: EventResponse = {
   expectedAttendance: 40,
   ticketPrice: "12.50",
   currency: "USD",
+  registrationLink: null,
+  imageUrl: null,
   status: "upcoming",
   createdAt: "2026-12-01T10:00:00.000Z",
   updatedAt: "2026-12-01T10:00:00.000Z",

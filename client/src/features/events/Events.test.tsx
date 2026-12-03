@@ -117,6 +117,8 @@ function makeEvent(
     expectedAttendance: 20,
     ticketPrice: "0.00",
     currency: "USD",
+    registrationLink: null,
+    imageUrl: null,
     status,
     createdAt: "2026-12-01T10:00:00.000Z",
     updatedAt: "2026-12-01T10:00:00.000Z",

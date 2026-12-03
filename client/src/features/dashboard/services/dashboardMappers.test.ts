@@ -28,6 +28,8 @@ function createEvent(overrides: Partial<EventResponse> = {}): EventResponse {
     expectedAttendance: 40,
     ticketPrice: "0",
     currency: "USD",
+    registrationLink: null,
+    imageUrl: null,
     status: "ongoing",
     createdAt: "2025-05-01T12:00:00.000Z",
     updatedAt: "2025-05-01T12:00:00.000Z",
@@ -78,6 +80,13 @@ describe("mapEvent", () => {
   it("falls back to Venue TBD when the venue is missing", () => {
     expect(mapEvent(createEvent({ venue: null })).venue).toBe("Venue TBD");
     expect(mapEvent(createEvent({ venue: "   " })).venue).toBe("Venue TBD");
+  });
+
+  it("passes the event image through, or leaves it undefined", () => {
+    expect(
+      mapEvent(createEvent({ imageUrl: "https://example.com/a.png" })).imageUrl,
+    ).toBe("https://example.com/a.png");
+    expect(mapEvent(createEvent({ imageUrl: null })).imageUrl).toBeUndefined();
   });
 
   it("keeps the provided venue", () => {

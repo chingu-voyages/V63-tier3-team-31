@@ -8,6 +8,13 @@
       "when": 1795436024535,
       "tag": "0000_bouncy_silver_centurion",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796246621272,
+      "tag": "0001_add_event_registration_link_and_image",
+      "breakpoints": true
     }
   ]
 }

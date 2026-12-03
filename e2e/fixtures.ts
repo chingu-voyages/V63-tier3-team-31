@@ -1,0 +1,204 @@
+import { expect, test as base } from "@playwright/test";
+
+type EventType = "physical" | "virtual";
+type EventStatus = "upcoming" | "ongoing" | "completed" | "cancelled";
+
+export type E2EEvent = {
+  id: string;
+  userId: string;
+  name: string;
+  description: string;
+  eventType: EventType;
+  venue: string | null;
+  startAt: string;
+  endAt: string;
+  expectedAttendance: number;
+  ticketPrice: string;
+  currency: string;
+  registrationLink: string | null;
+  imageUrl: string | null;
+  status: EventStatus;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type CreateEventBody = {
+  name: string;
+  description: string;
+  eventType: EventType;
+  venue: string | null;
+  startAt: string;
+  endAt: string;
+  expectedAttendance: number;
+  ticketPrice: string | number;
+  status: EventStatus;
+  registrationLink: string | null;
+  imageUrl: string;
+};
+
+export type CreateEventOverrides = Partial<Omit<CreateEventBody, "startAt" | "endAt">> & {
+  startAt?: string | Date;
+  endAt?: string | Date;
+};
+
+type E2EUser = {
+  id: string;
+  accountType: "guest" | "registered";
+  name: string | null;
+  email: string | null;
+};
+
+type CleanupAction = () => Promise<void> | void;
+type CreateEvent = (overrides?: CreateEventOverrides) => Promise<E2EEvent>;
+type TestFixtures = {
+  cleanup: (action: CleanupAction) => void;
+  authenticatedUser: E2EUser;
+  createEvent: CreateEvent;
+};
+
+function isE2EUser(value: unknown): value is E2EUser {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "accountType" in value &&
+    (value.accountType === "guest" || value.accountType === "registered") &&
+    "name" in value &&
+    (typeof value.name === "string" || value.name === null) &&
+    "email" in value &&
+    (typeof value.email === "string" || value.email === null)
+  );
+}
+
+function isE2EEvent(value: unknown): value is E2EEvent {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "userId" in value &&
+    typeof value.userId === "string"
+  );
+}
+
+function defaultEventBody(): CreateEventBody {
+  const startAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const endAt = new Date(startAt.getTime() + 2 * 60 * 60 * 1000);
+
+  return {
+    name: "E2E Test Event",
+    description: "An event created by the E2E test suite.",
+    eventType: "physical",
+    venue: "E2E Test Venue",
+    startAt: startAt.toISOString(),
+    endAt: endAt.toISOString(),
+    expectedAttendance: 50,
+    ticketPrice: "10.00",
+    status: "upcoming",
+    registrationLink: "https://example.com/register",
+    imageUrl: "https://example.com/event.png",
+  };
+}
+
+function toIsoString(value: string | Date): string {
+  return value instanceof Date ? value.toISOString() : value;
+}
+
+export const test = base.extend<TestFixtures>({
+  cleanup: async ({}, use) => {
+    const actions: CleanupAction[] = [];
+
+    try {
+      await use((action) => actions.push(action));
+    } finally {
+      const errors: unknown[] = [];
+      for (const action of actions.reverse()) {
+        try {
+          await action();
+        } catch (error) {
+          errors.push(error);
+        }
+      }
+
+      if (errors.length > 0) {
+        throw new AggregateError(errors, "Playwright fixture cleanup failed");
+      }
+    }
+  },
+  authenticatedUser: async ({ context, baseURL, cleanup }, use) => {
+    if (!baseURL) {
+      throw new Error("Playwright baseURL must be configured");
+    }
+
+    const apiURL = new URL("/api/auth/guest-login", baseURL).toString();
+    const response = await context.request.post(apiURL);
+    if (!response.ok()) {
+      throw new Error(`Could not create an authenticated test user: ${response.status()}`);
+    }
+
+    const payload: unknown = await response.json();
+    if (
+      typeof payload !== "object" ||
+      payload === null ||
+      !("user" in payload) ||
+      !isE2EUser(payload.user)
+    ) {
+      throw new Error("Guest-login returned an invalid test user");
+    }
+
+    cleanup(async () => {
+      const signOut = await context.request.delete(
+        new URL("/api/auth/me", baseURL).toString(),
+      );
+      if (!signOut.ok()) {
+        throw new Error(`Could not clean up the test user: ${signOut.status()}`);
+      }
+    });
+
+    await use(payload.user);
+  },
+  createEvent: async ({ context, baseURL, authenticatedUser }, use) => {
+    if (!baseURL) {
+      throw new Error("Playwright baseURL must be configured");
+    }
+
+    const apiURL = new URL("/api/events", baseURL).toString();
+
+    await use(async (overrides = {}) => {
+      const defaults = defaultEventBody();
+      const body: CreateEventBody = {
+        ...defaults,
+        ...overrides,
+        startAt: toIsoString(overrides.startAt ?? defaults.startAt),
+        endAt: toIsoString(overrides.endAt ?? defaults.endAt),
+      };
+
+      const response = await context.request.post(apiURL, { data: body });
+      const payload: unknown = await response.json().catch(() => null);
+
+      if (!response.ok()) {
+        throw new Error(
+          `Could not create a test event (${response.status()}): ${JSON.stringify(payload)}`,
+        );
+      }
+
+      if (
+        typeof payload !== "object" ||
+        payload === null ||
+        !("event" in payload) ||
+        !isE2EEvent(payload.event)
+      ) {
+        throw new Error("Create event returned an invalid event");
+      }
+
+      if (payload.event.userId !== authenticatedUser.id) {
+        throw new Error("Created event does not belong to the authenticated test user");
+      }
+
+      return payload.event;
+    });
+  },
+});
+
+export { expect };

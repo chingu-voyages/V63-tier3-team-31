@@ -8,6 +8,7 @@ import { activityLogs } from "../db/schema/activityLogs.js";
 import { createSession } from "../services/session.service.js";
 import { createApp } from "../app.js";
 import { createTestDb } from "./createTestDb.js";
+import { afterEach, beforeEach, describe, expect, it } from "@jest/globals";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 
@@ -21,7 +22,10 @@ afterEach(async () => {
   await testDb.close();
 });
 
-function sessionCookie(res: request.Response, name = "session"): string | undefined {
+function sessionCookie(
+  res: request.Response,
+  name = "session",
+): string | undefined {
   const cookies = ([] as string[]).concat(res.headers["set-cookie"] ?? []);
   return cookies.find((c) => c.startsWith(`${name}=`));
 }
@@ -72,7 +76,11 @@ describe("GET /api/auth/me", () => {
   it("returns a Registered Host", async () => {
     const [host] = await testDb.db
       .insert(users)
-      .values({ accountType: "registered", name: "Anna Smith", email: "anna@example.com" })
+      .values({
+        accountType: "registered",
+        name: "Anna Smith",
+        email: "anna@example.com",
+      })
       .returning();
     const { token } = await createSession(testDb.db, host.id);
 
@@ -106,7 +114,10 @@ describe("GET /api/auth/me", () => {
   ])("returns 401 when the Session %s", async (_label, change) => {
     const browser = request.agent(createApp(testDb.db));
     const login = await browser.post("/api/auth/guest-login");
-    await testDb.db.update(sessions).set(change).where(eq(sessions.userId, login.body.user.id));
+    await testDb.db
+      .update(sessions)
+      .set(change)
+      .where(eq(sessions.userId, login.body.user.id));
 
     const res = await browser.get("/api/auth/me");
 
@@ -152,11 +163,16 @@ describe("DELETE /api/auth/me", () => {
   });
 
   it("Registered Host: revokes the Session but keeps the Host and their data", async () => {
-    const [host] = await testDb.db.insert(users).values({ accountType: "registered" }).returning();
+    const [host] = await testDb.db
+      .insert(users)
+      .values({ accountType: "registered" })
+      .returning();
     const { token } = await createSession(testDb.db, host.id);
     const { event } = await seedEventFor(host.id);
 
-    await request(createApp(testDb.db)).delete("/api/auth/me").set("Cookie", `session=${token}`);
+    await request(createApp(testDb.db))
+      .delete("/api/auth/me")
+      .set("Cookie", `session=${token}`);
 
     const [stored] = await testDb.db.select().from(sessions);
     expect(stored.revokedAt).not.toBeNull();
@@ -203,7 +219,9 @@ describe("DELETE /api/auth/me", () => {
     const app = createApp(testDb.db);
     const login = await request(app).post("/api/auth/guest-login");
     const cookie = sessionCookie(login)!.split(";")[0];
-    await testDb.db.update(sessions).set({ expiresAt: new Date(Date.now() - 1000) });
+    await testDb.db
+      .update(sessions)
+      .set({ expiresAt: new Date(Date.now() - 1000) });
 
     await request(app).delete("/api/auth/me").set("Cookie", cookie);
 
@@ -217,7 +235,9 @@ describe("DELETE /api/auth/me", () => {
 
     await request(app).delete("/api/auth/me").set("Cookie", cookie);
     const me = await request(app).get("/api/auth/me").set("Cookie", cookie);
-    const relogin = await request(app).post("/api/auth/guest-login").set("Cookie", cookie);
+    const relogin = await request(app)
+      .post("/api/auth/guest-login")
+      .set("Cookie", cookie);
 
     expect(me.status).toBe(401);
     expect(relogin.status).toBe(201);
@@ -225,13 +245,20 @@ describe("DELETE /api/auth/me", () => {
   });
 
   it("only ends this browser's Session", async () => {
-    const [host] = await testDb.db.insert(users).values({ accountType: "registered" }).returning();
+    const [host] = await testDb.db
+      .insert(users)
+      .values({ accountType: "registered" })
+      .returning();
     const laptop = await createSession(testDb.db, host.id);
     const phone = await createSession(testDb.db, host.id);
     const app = createApp(testDb.db);
 
-    await request(app).delete("/api/auth/me").set("Cookie", `session=${laptop.token}`);
-    const res = await request(app).get("/api/auth/me").set("Cookie", `session=${phone.token}`);
+    await request(app)
+      .delete("/api/auth/me")
+      .set("Cookie", `session=${laptop.token}`);
+    const res = await request(app)
+      .get("/api/auth/me")
+      .set("Cookie", `session=${phone.token}`);
 
     expect(res.status).toBe(200);
     expect(res.body.user.id).toBe(host.id);
@@ -241,7 +268,9 @@ describe("DELETE /api/auth/me", () => {
     const app = createApp(testDb.db);
 
     const none = await request(app).delete("/api/auth/me");
-    const garbage = await request(app).delete("/api/auth/me").set("Cookie", "session=nope");
+    const garbage = await request(app)
+      .delete("/api/auth/me")
+      .set("Cookie", "session=nope");
 
     expect(none.status).toBe(204);
     expect(garbage.status).toBe(204);
@@ -263,7 +292,9 @@ describe("DELETE /api/auth/me", () => {
     const app = createApp(testDb.db);
     await testDb.close();
 
-    const res = await request(app).delete("/api/auth/me").set("Cookie", "session=abc");
+    const res = await request(app)
+      .delete("/api/auth/me")
+      .set("Cookie", "session=abc");
 
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: "Could not sign out" });

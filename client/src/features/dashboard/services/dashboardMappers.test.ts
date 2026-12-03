@@ -77,10 +77,9 @@ describe("mapEvent", () => {
     expect(mapEvent(event).title).toBe("Community Hack Night");
   });
 
-  it("falls back to Venue TBD when the venue is null", () => {
-    const event = createEvent({ venue: null });
-
-    expect(mapEvent(event).venue).toBe("Venue TBD");
+  it("falls back to Venue TBD when the venue is missing", () => {
+    expect(mapEvent(createEvent({ venue: null })).venue).toBe("Venue TBD");
+    expect(mapEvent(createEvent({ venue: "   " })).venue).toBe("Venue TBD");
   });
 
   it("passes the event image through, or leaves it undefined", () => {

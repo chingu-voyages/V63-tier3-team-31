@@ -7,6 +7,7 @@ import Account from "./features/account/Account";
 import Analytics from "./features/analytics/Analytics";
 import CheckIn from "./features/check-in/CheckIn";
 import Events from "./features/events/Events";
+import EventDetails from "./features/events/EventDetails";
 import ProtectedRoute from "./features/auth/components/ProtectedRout";
 import { Toaster } from "sonner";
 
@@ -22,6 +23,7 @@ export default function App() {
           <Route element={<DashboardLayout />}>
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="events" element={<Events />} />
+            <Route path="events/:id" element={<EventDetails />} />
             <Route path="check-in" element={<CheckIn />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="account" element={<Account />} />

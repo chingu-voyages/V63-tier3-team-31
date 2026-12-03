@@ -121,7 +121,7 @@ export function mapEvent(event: EventResponse): DashboardEvent {
     id: event.id,
     title: event.name,
     dateTimeLabel: formatEventDateRange(event.startAt, event.endAt),
-    venue: event.venue ?? "Venue TBD",
+    venue: event.venue?.trim() || "Venue TBD",
     status: event.status,
     imageUrl: event.imageUrl ?? undefined,
   };

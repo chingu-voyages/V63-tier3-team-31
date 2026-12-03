@@ -42,21 +42,26 @@ async function addEvent(
   name: string,
   status: "upcoming" | "ongoing" | "completed" | "cancelled" = "upcoming",
   startAt?: Date,
+  venue?: string,
 ) {
   const dates = datesForStatus(status);
 
-  await testDb.db.insert(events).values({
-    userId,
-    name,
-    description: `${name} description`,
-    eventType: "physical",
-    startAt: startAt ?? dates.startAt,
-    endAt: startAt ? new Date(startAt.getTime() + HOUR) : dates.endAt,
-    expectedAttendance: 50,
-    ticketPrice: "0.00",
-    currency: "USD",
-    status,
-  });
+  return testDb.db
+    .insert(events)
+    .values({
+      userId,
+      name,
+      description: `${name} description`,
+      venue,
+      eventType: "physical",
+      startAt: startAt ?? dates.startAt,
+      endAt: startAt ? new Date(startAt.getTime() + HOUR) : dates.endAt,
+      expectedAttendance: 50,
+      ticketPrice: "0.00",
+      currency: "USD",
+      status,
+    })
+    .returning();
 }
 
 async function addActivity(userId: string, message: string, createdAt: Date) {
@@ -201,16 +206,39 @@ describe("GET /api/events/summary", () => {
     });
   });
 
-  it("counts only the current user's events by status", async () => {
+  it("counts only the current user's events by effective status", async () => {
     const browser = request.agent(createApp(testDb.db));
     const login = await browser.post("/api/auth/guest-login");
     const [otherUser] = await testDb.db.insert(users).values({}).returning();
 
-    await addEvent(login.body.user.id, "Upcoming event");
-    await addEvent(login.body.user.id, "Ongoing event", "ongoing");
-    await addEvent(login.body.user.id, "Completed event", "completed");
-    await addEvent(login.body.user.id, "Cancelled event", "cancelled");
-    await addEvent(otherUser.id, "Another user's event", "ongoing");
+    await addEvent(
+      login.body.user.id,
+      "Stored completed but future",
+      "completed",
+      at(DAY),
+    );
+    await addEvent(
+      login.body.user.id,
+      "Stored upcoming but ongoing",
+      "upcoming",
+      at(-HOUR / 2),
+    );
+    await addEvent(
+      login.body.user.id,
+      "Stored upcoming but completed",
+      "upcoming",
+      at(-2 * HOUR),
+    );
+    await addEvent(
+      login.body.user.id,
+      "Cancelled event",
+      "cancelled",
+      at(-HOUR),
+    );
+
+    await addEvent(otherUser.id, "Other user's upcoming", "upcoming");
+    await addEvent(otherUser.id, "Other user's ongoing", "ongoing");
+    await addEvent(otherUser.id, "Other user's completed", "completed");
 
     const res = await browser.get("/api/events/summary");
 
@@ -256,6 +284,123 @@ describe("GET /api/events", () => {
       upcoming.body.events.map((event: { name: string }) => event.name),
     ).toEqual(["Upcoming event"]);
     expect(upcoming.body.pagination.totalItems).toBe(1);
+  });
+
+  it("rejects status filters other than ongoing or upcoming", async () => {
+    const browser = request.agent(createApp(testDb.db));
+    await browser.post("/api/auth/guest-login");
+
+    const res = await browser.get("/api/events?status=completed");
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "Status must be ongoing or upcoming" });
+  });
+
+  it("searches event names and venues case-insensitively and counts filtered results", async () => {
+    const browser = request.agent(createApp(testDb.db));
+    const login = await browser.post("/api/auth/guest-login");
+    const [otherUser] = await testDb.db.insert(users).values({}).returning();
+
+    await addEvent(
+      login.body.user.id,
+      "Alpha Gala",
+      "upcoming",
+      at(DAY),
+      "Harbor Hall",
+    );
+    await addEvent(
+      login.body.user.id,
+      "Beta Conference",
+      "ongoing",
+      undefined,
+      "City Center",
+    );
+    await addEvent(
+      login.body.user.id,
+      "Gamma Workshop",
+      "completed",
+      at(-2 * DAY),
+      "Harbor Annex",
+    );
+    await addEvent(
+      otherUser.id,
+      "Another user's Harbor event",
+      "upcoming",
+      at(DAY),
+      "Harbor Pier",
+    );
+
+    const nameSearch = await browser.get("/api/events?search=gAlA");
+    const firstVenuePage = await browser.get(
+      "/api/events?search=HARBOR&page=1&limit=1",
+    );
+    const secondVenuePage = await browser.get(
+      "/api/events?search=HARBOR&page=2&limit=1",
+    );
+
+    expect(nameSearch.body.events.map((event: { name: string }) => event.name))
+      .toEqual(["Alpha Gala"]);
+    expect(nameSearch.body.pagination.totalItems).toBe(1);
+
+    expect(
+      firstVenuePage.body.events.map((event: { name: string }) => event.name),
+    ).toEqual(["Alpha Gala"]);
+    expect(firstVenuePage.body.pagination).toEqual({
+      page: 1,
+      limit: 1,
+      totalItems: 2,
+      totalPages: 2,
+    });
+    expect(
+      secondVenuePage.body.events.map((event: { name: string }) => event.name),
+    ).toEqual(["Gamma Workshop"]);
+    expect(secondVenuePage.body.pagination.totalItems).toBe(2);
+  });
+
+  it("sorts by effective status priority, start date, and stable id", async () => {
+    const browser = request.agent(createApp(testDb.db));
+    const login = await browser.post("/api/auth/guest-login");
+
+    await addEvent(login.body.user.id, "Completed event", "completed");
+    const sameStartAt = at(DAY);
+    const [firstSameStart] = await addEvent(
+      login.body.user.id,
+      "First same-start event",
+      "upcoming",
+      sameStartAt,
+    );
+    const [secondSameStart] = await addEvent(
+      login.body.user.id,
+      "Second same-start event",
+      "upcoming",
+      sameStartAt,
+    );
+    await addEvent(
+      login.body.user.id,
+      "Later upcoming event",
+      "upcoming",
+      at(2 * DAY),
+    );
+    await addEvent(login.body.user.id, "Cancelled event", "cancelled");
+    await addEvent(login.body.user.id, "Ongoing event", "ongoing");
+
+    const res = await browser.get("/api/events");
+    const orderedEvents = res.body.events;
+
+    expect(orderedEvents.map((event: { status: string }) => event.status)).toEqual([
+      "ongoing",
+      "upcoming",
+      "upcoming",
+      "upcoming",
+      "completed",
+      "cancelled",
+    ]);
+    expect(orderedEvents[0].name).toBe("Ongoing event");
+    expect(orderedEvents[3].name).toBe("Later upcoming event");
+    expect(orderedEvents[4].name).toBe("Completed event");
+    expect(orderedEvents[5].name).toBe("Cancelled event");
+    expect(orderedEvents.slice(1, 3).map((event: { id: string }) => event.id))
+      .toEqual([firstSameStart.id, secondSameStart.id].sort());
   });
 
   it("returns derived statuses and preserves cancelled events", async () => {

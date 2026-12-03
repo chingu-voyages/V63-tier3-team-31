@@ -5,13 +5,15 @@ import {
   desc,
   eq,
   getTableColumns,
+  ilike,
+  or,
   sql,
 } from "drizzle-orm";
 import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
 import { activityLogs } from "../db/schema/activityLogs.js";
 import { events } from "../db/schema/events.js";
-import { eventStatusAt, isEventStatus } from "../helper/eventStatus.js";
+import { eventStatusAt } from "../helper/eventStatus.js";
 import { validateSession } from "../services/session.service.js";
 import {
   createSessionCookie,
@@ -133,7 +135,7 @@ export function createDashboardController(db: Db, options: AuthOptions) {
     }
   }
 
-  /** GET /api/events/summary: Returns the current user's event counts by status. */
+  /** GET /api/events/summary: Returns the current user's counts by effective status. */
   async function getEventsSummary(req: Request, res: Response) {
     try {
       const session = await getSession(req, res);
@@ -156,10 +158,21 @@ export function createDashboardController(db: Db, options: AuthOptions) {
       if (!session) return;
 
       const requestedStatus = req.query.status;
-      if (requestedStatus !== undefined && !isEventStatus(requestedStatus)) {
-        res.status(400).json({ error: "Status is invalid" });
+      if (
+        requestedStatus !== undefined &&
+        requestedStatus !== "ongoing" &&
+        requestedStatus !== "upcoming"
+      ) {
+        res.status(400).json({ error: "Status must be ongoing or upcoming" });
         return;
       }
+
+      const requestedSearch = req.query.search;
+      if (requestedSearch !== undefined && typeof requestedSearch !== "string") {
+        res.status(400).json({ error: "Search must be a string" });
+        return;
+      }
+      const search = requestedSearch?.trim();
 
       const page = parsePositiveInteger(req.query.page, 1);
       const limit = parsePositiveInteger(req.query.limit, 10);
@@ -176,12 +189,22 @@ export function createDashboardController(db: Db, options: AuthOptions) {
 
       const now = new Date();
       const status = eventStatusAt(now);
-      const where = requestedStatus
-        ? and(
-            eq(events.userId, session.user.id),
-            eq(status, requestedStatus),
-          )
-        : eq(events.userId, session.user.id);
+      const statusPriority = sql<number>`case
+        when ${status} = 'ongoing' then 1
+        when ${status} = 'upcoming' then 2
+        when ${status} = 'completed' then 3
+        else 4
+      end`;
+      const where = and(
+        eq(events.userId, session.user.id),
+        requestedStatus ? eq(status, requestedStatus) : undefined,
+        search
+          ? or(
+              ilike(events.name, `%${search}%`),
+              ilike(events.venue, `%${search}%`),
+            )
+          : undefined,
+      );
 
       const [countResult] = await db
         .select({ totalItems: count() })
@@ -195,7 +218,11 @@ export function createDashboardController(db: Db, options: AuthOptions) {
         })
         .from(events)
         .where(where)
-        .orderBy(asc(events.startAt), asc(events.id))
+        .orderBy(
+          asc(statusPriority),
+          asc(events.startAt),
+          asc(events.id),
+        )
         .limit(limit)
         .offset(offset);
 

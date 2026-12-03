@@ -16,6 +16,7 @@ import type {
   DashboardSummary,
   EventResponse,
   EventsResponse,
+  PaginationMeta,
 } from "../dashboard/types";
 import { formatEventDateRange } from "../dashboard/services/dashboardMappers";
 import { ApiError } from "@/lib/ApiError";
@@ -123,14 +124,18 @@ function makeEvent(
   };
 }
 
-function eventsResponse(events: EventResponse[]): EventsResponse {
+function eventsResponse(
+  events: EventResponse[],
+  pagination: Partial<PaginationMeta> = {},
+): EventsResponse {
   return {
     events,
     pagination: {
       page: 1,
-      limit: 50,
+      limit: 10,
       totalItems: events.length,
       totalPages: events.length === 0 ? 0 : 1,
+      ...pagination,
     },
   };
 }
@@ -178,6 +183,10 @@ function getEventListSection() {
   expect(section).not.toBeNull();
 
   return section as HTMLElement;
+}
+
+function getLatestListParams() {
+  return mocks.useEventsList.mock.calls.at(-1)?.[1];
 }
 
 function expectSummaryValue(label: string, value: number) {
@@ -417,5 +426,158 @@ describe("Events", () => {
     expect(
       screen.getByText("Events you create will appear here."),
     ).toBeInTheDocument();
+  });
+
+  it("passes search to the list query and resets to the first page", () => {
+    renderEvents({
+      listQuery: successQuery(
+        eventsResponse([], {
+          page: 1,
+          totalItems: 25,
+          totalPages: 3,
+        }),
+      ),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(getLatestListParams()).toMatchObject({ page: 2 });
+
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Search events" }),
+      { target: { value: "gala" } },
+    );
+
+    expect(getLatestListParams()).toMatchObject({
+      page: 1,
+      search: "gala",
+    });
+  });
+
+  it("uses only the supported status filters and resets to the first page", () => {
+    renderEvents({
+      listQuery: successQuery(
+        eventsResponse([], {
+          page: 1,
+          totalItems: 25,
+          totalPages: 3,
+        }),
+      ),
+    });
+
+    expect(screen.getByRole("button", { name: "All" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Ongoing" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Upcoming" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Completed" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancelled" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Upcoming" }));
+
+    expect(getLatestListParams()).toMatchObject({
+      page: 1,
+      status: "upcoming",
+    });
+  });
+
+  it("retains search and status filters while changing pages", () => {
+    renderEvents({
+      listQuery: successQuery(
+        eventsResponse([], {
+          page: 1,
+          totalItems: 25,
+          totalPages: 3,
+        }),
+      ),
+    });
+
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Search events" }),
+      { target: { value: "gala" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Upcoming" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+
+    expect(getLatestListParams()).toMatchObject({
+      page: 2,
+      search: "gala",
+      status: "upcoming",
+    });
+  });
+
+  it("changes the page size and resets to the first page", () => {
+    renderEvents({
+      listQuery: successQuery(
+        eventsResponse([], {
+          page: 1,
+          totalItems: 100,
+          totalPages: 10,
+        }),
+      ),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "Rows per page" }),
+      { target: { value: "20" } },
+    );
+
+    expect(getLatestListParams()).toMatchObject({
+      page: 1,
+      limit: 20,
+    });
+  });
+
+  it("uses backend pagination metadata for range and page controls", () => {
+    renderEvents({
+      listQuery: successQuery(
+        eventsResponse([], {
+          page: 3,
+          limit: 10,
+          totalItems: 25,
+          totalPages: 3,
+        }),
+      ),
+    });
+
+    expect(screen.getByText("Showing 21–25 of 25")).toBeInTheDocument();
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Previous page" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Next page" }),
+    ).toBeDisabled();
+  });
+
+  it("renders a distinct no-results state when filters are active", () => {
+    renderEvents();
+
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Search events" }),
+      { target: { value: "missing" } },
+    );
+
+    expect(
+      screen.getByText("No events match your filters"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No events yet")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    expect(getLatestListParams()).toMatchObject({
+      page: 1,
+      search: "",
+      status: undefined,
+    });
+    expect(screen.getByText("No events yet")).toBeInTheDocument();
   });
 });

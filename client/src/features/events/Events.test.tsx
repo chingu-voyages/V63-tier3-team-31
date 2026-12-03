@@ -313,6 +313,9 @@ describe("Events", () => {
       "/events/event-3",
       "/events/event-4",
     ]);
+    expect(links[0]).toHaveProperty("tabIndex", 0);
+    links[0].focus();
+    expect(links[0]).toHaveFocus();
   });
 
   it("renders upcoming events first when there are no ongoing events", () => {
@@ -382,6 +385,33 @@ describe("Events", () => {
 
     expect(title).toHaveClass("truncate");
     expect(title).toHaveAttribute("title", longName);
+  });
+
+  it("uses responsive layouts for the event grid, filters, and pagination", () => {
+    const event = makeEvent("event-1", "Responsive Meetup", "upcoming");
+
+    renderEvents({
+      listQuery: successQuery(
+        eventsResponse([event], {
+          totalItems: 1,
+          totalPages: 1,
+        }),
+      ),
+    });
+
+    expect(getEventListSection().querySelector(".grid")).toHaveClass(
+      "grid-cols-1",
+      "sm:grid-cols-2",
+      "xl:grid-cols-3",
+    );
+    expect(
+      screen.getByRole("group", { name: "Filter events by status" })
+        .parentElement,
+    ).toHaveClass("flex-col", "lg:flex-row");
+    expect(screen.getByText("Showing 1–1 of 1").parentElement).toHaveClass(
+      "flex-col",
+      "sm:flex-row",
+    );
   });
 
   it("renders a loading skeleton while events are pending", () => {
@@ -486,6 +516,10 @@ describe("Events", () => {
       page: 1,
       status: "upcoming",
     });
+    expect(screen.getByRole("button", { name: "Upcoming" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("retains search and status filters while changing pages", () => {

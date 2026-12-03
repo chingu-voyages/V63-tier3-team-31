@@ -338,8 +338,9 @@ describe("GET /api/events", () => {
       "/api/events?search=HARBOR&page=2&limit=1",
     );
 
-    expect(nameSearch.body.events.map((event: { name: string }) => event.name))
-      .toEqual(["Alpha Gala"]);
+    expect(
+      nameSearch.body.events.map((event: { name: string }) => event.name),
+    ).toEqual(["Alpha Gala"]);
     expect(nameSearch.body.pagination.totalItems).toBe(1);
 
     expect(
@@ -387,7 +388,9 @@ describe("GET /api/events", () => {
     const res = await browser.get("/api/events");
     const orderedEvents = res.body.events;
 
-    expect(orderedEvents.map((event: { status: string }) => event.status)).toEqual([
+    expect(
+      orderedEvents.map((event: { status: string }) => event.status),
+    ).toEqual([
       "ongoing",
       "upcoming",
       "upcoming",
@@ -399,8 +402,9 @@ describe("GET /api/events", () => {
     expect(orderedEvents[3].name).toBe("Later upcoming event");
     expect(orderedEvents[4].name).toBe("Completed event");
     expect(orderedEvents[5].name).toBe("Cancelled event");
-    expect(orderedEvents.slice(1, 3).map((event: { id: string }) => event.id))
-      .toEqual([firstSameStart.id, secondSameStart.id].sort());
+    expect(
+      orderedEvents.slice(1, 3).map((event: { id: string }) => event.id),
+    ).toEqual([firstSameStart.id, secondSameStart.id].sort());
   });
 
   it("returns derived statuses and preserves cancelled events", async () => {
@@ -512,24 +516,9 @@ describe("GET /api/events", () => {
     const login = await browser.post("/api/auth/guest-login");
     const [otherUser] = await testDb.db.insert(users).values({}).returning();
 
-    await addEvent(
-      login.body.user.id,
-      "First event",
-      "upcoming",
-      at(DAY),
-    );
-    await addEvent(
-      login.body.user.id,
-      "Second event",
-      "upcoming",
-      at(2 * DAY),
-    );
-    await addEvent(
-      login.body.user.id,
-      "Third event",
-      "upcoming",
-      at(3 * DAY),
-    );
+    await addEvent(login.body.user.id, "First event", "upcoming", at(DAY));
+    await addEvent(login.body.user.id, "Second event", "upcoming", at(2 * DAY));
+    await addEvent(login.body.user.id, "Third event", "upcoming", at(3 * DAY));
     await addEvent(
       otherUser.id,
       "Another user's event",
@@ -582,7 +571,9 @@ describe("GET /api/events", () => {
 
       expect(res.status).toBe(200);
       expect(
-        res.body.activities.map((activity: { message: string }) => activity.message),
+        res.body.activities.map(
+          (activity: { message: string }) => activity.message,
+        ),
       ).toEqual(["Oldest activity"]);
       expect(res.body.pagination).toEqual({
         page: 2,
@@ -611,7 +602,9 @@ describe("GET /api/events", () => {
     });
 
     it("requires a valid session", async () => {
-      const res = await request(createApp(testDb.db)).get("/api/recent-activities");
+      const res = await request(createApp(testDb.db)).get(
+        "/api/recent-activities",
+      );
 
       expect(res.status).toBe(401);
       expect(res.body).toEqual({ error: "Not signed in" });

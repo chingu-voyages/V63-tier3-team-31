@@ -1,7 +1,7 @@
 import { Routes, Route } from "react-router";
 import RootLayout from "./components/layouts/RootLayout";
 import Home from "./features/home-page/Home";
-import { Dashboard } from "./features/dashboard/Dashboard";
+import Dashboard from "./features/dashboard/Dashboard";
 import DashboardLayout from "./components/layouts/DashboardLayout";
 import Account from "./features/account/Account";
 import Analytics from "./features/analytics/Analytics";

@@ -1,6 +1,7 @@
 import { Clock3, MapPin } from "lucide-react";
 import type { DashboardEvent } from "../types";
 import { Link } from "react-router";
+import EventImage from "./EventImage";
 
 interface HappeningNowSectionProps {
     event: DashboardEvent | null;
@@ -32,13 +33,10 @@ export default function HappeningNowSection({
                     <div className="grid gap-6 md:grid-cols-[320px_minmax(0,1fr)] md:items-center">
                         {/* Left side - image */}
                         <div className="relative overflow-hidden rounded-xl">
-                            <img
-                                src={
-                                    event.imageUrl ??
-                                    "https://images.unsplash.com/photo-1511578314322-379afb476865?q=80&w=1200&auto=format&fit=crop"
-                                }
+                            <EventImage
+                                src={event.imageUrl}
                                 alt={event.title}
-                                className="h-56 w-full object-cover md:h-48"
+                                className="h-56 w-full md:h-48"
                             />
 
                             <span className="caption-text absolute left-3 top-3 rounded-full bg-emerald-600 px-3 py-1 text-white">

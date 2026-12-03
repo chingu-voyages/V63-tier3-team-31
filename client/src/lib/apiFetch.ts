@@ -1,5 +1,15 @@
 import { ApiError } from "./ApiError";
 
+/** The JSON body of an error response, or undefined when it has none or isn't JSON. */
+async function readErrorBody(response: Response): Promise<unknown> {
+    try {
+        const body = await response.text();
+        return body ? JSON.parse(body) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 export async function apiFetch<T = void>(
     endpoint: string,
     options: RequestInit = {},
@@ -19,6 +29,7 @@ export async function apiFetch<T = void>(
         throw new ApiError(
             "Something went wrong. Please try again",
             response.status,
+            await readErrorBody(response),
         );
     }
 

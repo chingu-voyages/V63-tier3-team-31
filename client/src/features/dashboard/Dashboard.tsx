@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import EmptyEventsState from "./components/EmptyEventsState";
 import HappeningNowSection from "./components/HappeningNowSection";
 import RecentActivitySection from "./components/RecentActivitySection";
@@ -16,6 +16,7 @@ import {
 } from "./hooks/useDashboardQueries";
 import type { DashboardSummary } from "./types";
 import { ApiError } from "@/lib/ApiError";
+import CreateEventModal from "../events/components/CreateEventModal";
 
 const emptySummary: DashboardSummary = {
   totalEvents: 0,
@@ -48,6 +49,8 @@ export default function Dashboard() {
   const isRetrying = queries.some((query) => query.isFetching);
 
   const hasHandledUnauthorized = useRef(false);
+  const [isCreateEventOpen, setIsCreateEventOpen] = useState(false);
+  const closeCreateEvent = useCallback(() => setIsCreateEventOpen(false), []);
 
   useEffect(() => {
     if (!isUnauthorized || hasHandledUnauthorized.current) {
@@ -59,7 +62,7 @@ export default function Dashboard() {
   }, [isUnauthorized, refreshUser]);
 
   function handleCreateEvent() {
-    console.log("Open create event flow");
+    setIsCreateEventOpen(true);
   }
 
   function handleViewAllEvents() {
@@ -117,6 +120,8 @@ export default function Dashboard() {
           )}
         </>
       )}
+
+      {isCreateEventOpen && <CreateEventModal onClose={closeCreateEvent} />}
     </div>
   );
 }

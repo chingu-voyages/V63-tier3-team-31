@@ -1,34 +1,53 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 
 import Events from "./Events";
 import type { User } from "../auth/types";
+import type {
+  DashboardSummary,
+  EventResponse,
+  EventsResponse,
+} from "../dashboard/types";
+import { formatEventDateRange } from "../dashboard/services/dashboardMappers";
 import { ApiError } from "@/lib/ApiError";
-import type { DashboardSummary } from "../dashboard/types";
 
 const mocks = vi.hoisted(() => ({
   useEventSummary: vi.fn(),
+  useEventsList: vi.fn(),
   useAuth: vi.fn(),
 }));
 
 vi.mock("./hooks/useEventsQueries", () => ({
   useEventSummary: mocks.useEventSummary,
+  useEventsList: mocks.useEventsList,
 }));
 
 vi.mock("../auth/context/AuthContext", () => ({
   useAuth: mocks.useAuth,
 }));
 
-type QueryMock = {
-  data?: DashboardSummary;
+type QueryMock<T> = {
+  data?: T;
   isPending: boolean;
   isError: boolean;
   isFetching: boolean;
   error: unknown;
   refetch: Mock;
+};
+
+type RenderOptions = {
+  summaryQuery?: QueryMock<DashboardSummary>;
+  listQuery?: QueryMock<EventsResponse>;
+  refreshUser?: Mock;
 };
 
 const defaultUser: User = {
@@ -44,7 +63,7 @@ const summary: DashboardSummary = {
   completed: 2,
 };
 
-function successQuery(data: DashboardSummary): QueryMock {
+function successQuery<T>(data: T): QueryMock<T> {
   return {
     data,
     isPending: false,
@@ -55,7 +74,7 @@ function successQuery(data: DashboardSummary): QueryMock {
   };
 }
 
-function pendingQuery(): QueryMock {
+function pendingQuery<T>(): QueryMock<T> {
   return {
     isPending: true,
     isError: false,
@@ -65,11 +84,11 @@ function pendingQuery(): QueryMock {
   };
 }
 
-function errorQuery(
+function errorQuery<T>(
   error: unknown,
   refetch: Mock = vi.fn().mockResolvedValue(undefined),
   isFetching = false,
-): QueryMock {
+): QueryMock<T> {
   return {
     isPending: false,
     isError: true,
@@ -79,8 +98,50 @@ function errorQuery(
   };
 }
 
-function renderEvents(query: QueryMock, refreshUser?: Mock) {
-  mocks.useEventSummary.mockReturnValue(query);
+function makeEvent(
+  id: string,
+  name: string,
+  status: EventResponse["status"],
+  overrides: Partial<EventResponse> = {},
+): EventResponse {
+  return {
+    id,
+    userId: "user-1",
+    name,
+    description: "",
+    venue: "Main Hall",
+    eventType: "physical",
+    startAt: "2026-12-10T18:00:00.000Z",
+    endAt: "2026-12-10T21:00:00.000Z",
+    expectedAttendance: 20,
+    ticketPrice: "0.00",
+    currency: "USD",
+    status,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function eventsResponse(events: EventResponse[]): EventsResponse {
+  return {
+    events,
+    pagination: {
+      page: 1,
+      limit: 50,
+      totalItems: events.length,
+      totalPages: events.length === 0 ? 0 : 1,
+    },
+  };
+}
+
+function renderEvents({
+  summaryQuery = successQuery(summary),
+  listQuery = successQuery(eventsResponse([])),
+  refreshUser,
+}: RenderOptions = {}) {
+  mocks.useEventSummary.mockReturnValue(summaryQuery);
+  mocks.useEventsList.mockReturnValue(listQuery);
   mocks.useAuth.mockReturnValue({
     user: defaultUser,
     status: "authenticated",
@@ -107,6 +168,18 @@ function renderEvents(query: QueryMock, refreshUser?: Mock) {
   );
 }
 
+function getEventListSection() {
+  const heading = screen.getByRole("heading", {
+    name: "Your events",
+    level: 2,
+  });
+  const section = heading.closest("section");
+
+  expect(section).not.toBeNull();
+
+  return section as HTMLElement;
+}
+
 function expectSummaryValue(label: string, value: number) {
   const summarySection = screen.getByText("Total Events").closest("section");
 
@@ -123,7 +196,7 @@ describe("Events", () => {
   });
 
   it("renders the summary from the events summary query", () => {
-    renderEvents(successQuery(summary));
+    renderEvents();
 
     expect(
       screen.getByRole("heading", { name: "Events", level: 1 }),
@@ -135,7 +208,7 @@ describe("Events", () => {
   });
 
   it("renders a loading skeleton while the summary is pending", () => {
-    renderEvents(pendingQuery());
+    renderEvents({ summaryQuery: pendingQuery() });
 
     expect(
       screen.getByRole("status", { name: "Loading events summary" }),
@@ -145,7 +218,9 @@ describe("Events", () => {
 
   it("renders an error state and retries the summary query", () => {
     const refetch = vi.fn().mockResolvedValue(undefined);
-    renderEvents(errorQuery(new Error("Request failed"), refetch));
+    renderEvents({
+      summaryQuery: errorQuery(new Error("Request failed"), refetch),
+    });
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(
@@ -158,22 +233,189 @@ describe("Events", () => {
   });
 
   it("disables retry while the summary is refetching", () => {
-    renderEvents(errorQuery(new Error("Request failed"), undefined, true));
+    renderEvents({
+      summaryQuery: errorQuery(new Error("Request failed"), undefined, true),
+    });
 
     expect(screen.getByRole("button", { name: "Retrying..." })).toBeDisabled();
   });
 
-  it("refreshes the user on an unauthorized response", async () => {
+  it("refreshes the user on an unauthorized summary response", async () => {
     const refreshUser = vi.fn().mockResolvedValue(undefined);
-    renderEvents(
-      errorQuery(new ApiError("Not signed in", 401)),
+    renderEvents({
+      summaryQuery: errorQuery(new ApiError("Not signed in", 401)),
       refreshUser,
-    );
+    });
 
     expect(
       screen.getByRole("status", { name: "Loading events summary" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
+  });
+
+  it("renders event cards in the order returned by the API", () => {
+    const ongoing = makeEvent(
+      "event-1",
+      "Design Systems Meetup",
+      "ongoing",
+      { startAt: "2026-12-20T18:00:00.000Z" },
+    );
+    const upcoming = makeEvent(
+      "event-2",
+      "Community Hack Night",
+      "upcoming",
+      { startAt: "2026-12-10T18:00:00.000Z" },
+    );
+    const completed = makeEvent(
+      "event-3",
+      "Launch Party",
+      "completed",
+      { startAt: "2026-12-01T18:00:00.000Z" },
+    );
+    const cancelled = makeEvent(
+      "event-4",
+      "Winter Gala",
+      "cancelled",
+      { startAt: "2026-12-05T18:00:00.000Z" },
+    );
+
+    renderEvents({
+      listQuery: successQuery(
+        eventsResponse([ongoing, upcoming, completed, cancelled]),
+      ),
+    });
+
+    const listSection = getEventListSection();
+    const names = within(listSection)
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent);
+    const links = within(listSection).getAllByRole("link");
+
+    expect(names).toEqual([
+      "Design Systems Meetup",
+      "Community Hack Night",
+      "Launch Party",
+      "Winter Gala",
+    ]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/events/event-1",
+      "/events/event-2",
+      "/events/event-3",
+      "/events/event-4",
+    ]);
+  });
+
+  it("renders upcoming events first when there are no ongoing events", () => {
+    const upcoming = makeEvent("event-1", "Upcoming Meetup", "upcoming", {
+      startAt: "2026-12-20T18:00:00.000Z",
+    });
+    const completed = makeEvent("event-2", "Past Meetup", "completed", {
+      startAt: "2026-12-01T18:00:00.000Z",
+    });
+
+    renderEvents({
+      listQuery: successQuery(eventsResponse([upcoming, completed])),
+    });
+
+    const names = within(getEventListSection())
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent);
+
+    expect(names).toEqual(["Upcoming Meetup", "Past Meetup"]);
+  });
+
+  it("renders event details, status, and a venue fallback", () => {
+    const ongoing = makeEvent(
+      "event-1",
+      "Design Systems Meetup",
+      "ongoing",
+      { venue: "Brooklyn Studio" },
+    );
+    const cancelled = makeEvent("event-2", "Winter Gala", "cancelled", {
+      venue: null,
+      startAt: "2026-12-12T18:00:00.000Z",
+      endAt: "2026-12-12T22:00:00.000Z",
+    });
+
+    renderEvents({
+      listQuery: successQuery(eventsResponse([ongoing, cancelled])),
+    });
+
+    const listSection = getEventListSection();
+
+    expect(
+      within(listSection).getByText("Design Systems Meetup"),
+    ).toBeInTheDocument();
+    expect(
+      within(listSection).getByText(
+        formatEventDateRange(ongoing.startAt, ongoing.endAt),
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(listSection).getByText("Brooklyn Studio"),
+    ).toBeInTheDocument();
+    expect(within(listSection).getByText("Venue TBD")).toBeInTheDocument();
+    expect(within(listSection).getByText("Ongoing")).toBeInTheDocument();
+    expect(within(listSection).getByText("Cancelled")).toBeInTheDocument();
+  });
+
+  it("truncates long event names and exposes the full title", () => {
+    const longName =
+      "An exceptionally long event name that should be truncated with an ellipsis";
+    const event = makeEvent("event-1", longName, "upcoming");
+
+    renderEvents({
+      listQuery: successQuery(eventsResponse([event])),
+    });
+
+    const title = within(getEventListSection()).getByText(longName);
+
+    expect(title).toHaveClass("truncate");
+    expect(title).toHaveAttribute("title", longName);
+  });
+
+  it("renders a loading skeleton while events are pending", () => {
+    renderEvents({ listQuery: pendingQuery() });
+
+    expect(
+      screen.getByRole("status", { name: "Loading events list" }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders an error state and retries the events query", () => {
+    const refetch = vi.fn().mockResolvedValue(undefined);
+    renderEvents({
+      listQuery: errorQuery(new Error("Request failed"), refetch),
+    });
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("refreshes the user on an unauthorized events response", async () => {
+    const refreshUser = vi.fn().mockResolvedValue(undefined);
+    renderEvents({
+      listQuery: errorQuery(new ApiError("Not signed in", 401)),
+      refreshUser,
+    });
+
+    expect(
+      screen.getByRole("status", { name: "Loading events list" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
+  });
+
+  it("renders an empty state when there are no events", () => {
+    renderEvents();
+
+    expect(screen.getByText("No events yet")).toBeInTheDocument();
+    expect(
+      screen.getByText("Events you create will appear here."),
+    ).toBeInTheDocument();
   });
 });

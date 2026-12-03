@@ -1,19 +1,31 @@
 import { useEffect, useRef } from "react";
 import DashboardErrorState from "@/features/dashboard/components/DashboardErrorState";
 import SummarySection from "@/features/dashboard/components/SummarySection";
+import { mapEventList } from "@/features/dashboard/services/dashboardMappers";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { ApiError } from "@/lib/ApiError";
+import EventListSection from "./components/EventListSection";
 import EventsSummarySkeleton from "./components/skeleton/EventsSummarySkeleton";
-import { useEventSummary } from "./hooks/useEventsQueries";
+import { useEventSummary, useEventsList } from "./hooks/useEventsQueries";
+
+const eventListParams = {
+  page: 1,
+  limit: 50,
+};
 
 export default function Events() {
   const { user, refreshUser } = useAuth();
   const userId = user?.id ?? null;
 
   const summaryQuery = useEventSummary(userId);
+  const listQuery = useEventsList(userId, eventListParams);
+
   const isUnauthorized =
-    summaryQuery.error instanceof ApiError && summaryQuery.error.status === 401;
-  const isRetrying = summaryQuery.isFetching;
+    (summaryQuery.error instanceof ApiError &&
+      summaryQuery.error.status === 401) ||
+    (listQuery.error instanceof ApiError && listQuery.error.status === 401);
+  const isSummaryRetrying = summaryQuery.isFetching;
+  const events = listQuery.data ? mapEventList(listQuery.data.events) : [];
 
   const hasHandledUnauthorized = useRef(false);
 
@@ -26,8 +38,12 @@ export default function Events() {
     void refreshUser();
   }, [isUnauthorized, refreshUser]);
 
-  function handleRetry() {
+  function handleSummaryRetry() {
     void summaryQuery.refetch();
+  }
+
+  function handleListRetry() {
+    void listQuery.refetch();
   }
 
   return (
@@ -42,10 +58,25 @@ export default function Events() {
       {summaryQuery.isPending || isUnauthorized ? (
         <EventsSummarySkeleton />
       ) : summaryQuery.isError ? (
-        <DashboardErrorState onRetry={handleRetry} isRetrying={isRetrying} />
+        <DashboardErrorState
+          onRetry={handleSummaryRetry}
+          isRetrying={isSummaryRetrying}
+        />
       ) : summaryQuery.data ? (
         <SummarySection summary={summaryQuery.data} />
       ) : null}
+
+      <EventListSection
+        events={events}
+        isPending={listQuery.isPending}
+        isError={listQuery.isError}
+        isUnauthorized={
+          listQuery.error instanceof ApiError &&
+          listQuery.error.status === 401
+        }
+        isRetrying={listQuery.isFetching}
+        onRetry={handleListRetry}
+      />
     </div>
   );
 }

@@ -65,10 +65,6 @@ export default function Dashboard() {
     setIsCreateEventOpen(true);
   }
 
-  function handleViewAllEvents() {
-    console.log("Navigate to /events");
-  }
-
   function handleRetry() {
     void Promise.all([
       summaryQuery.refetch(),
@@ -106,7 +102,6 @@ export default function Dashboard() {
                 <div className="min-w-0">
                   <UpcomingSection
                     events={upcomingQuery.data ?? []}
-                    onViewAllEvents={handleViewAllEvents}
                   />
                 </div>
 

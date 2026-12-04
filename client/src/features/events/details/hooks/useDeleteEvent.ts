@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, type Query } from "@tanstack/react-query";
-import { deleteEvent } from "../services/eventService";
+import { deleteEvent } from "../services/eventDetailsService";
 
 const isDetailOf = (eventId: string) => (query: Query) =>
   query.queryKey[1] === "detail" && query.queryKey[3] === eventId;

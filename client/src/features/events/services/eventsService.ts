@@ -33,7 +33,3 @@ export function getEvents(params: EventListParams): Promise<EventsResponse> {
 
   return apiFetch<EventsResponse>(`/api/events?${query.toString()}`);
 }
-
-export function getEventById(id: string): Promise<EventResponse> {
-  return apiFetch<EventResponse>(`/api/events/${encodeURIComponent(id)}`);
-}

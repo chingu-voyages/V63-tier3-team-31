@@ -1,28 +1,27 @@
-import { Button } from "@/components/ui/button";
+import { Link } from "react-router";
+import { buttonVariants } from "@/components/ui/button";
 import type { DashboardEvent } from "../types";
 import UpcomingEventCard from "./UpcomingEventCard";
 
 interface UpcomingSectionProps {
   events: DashboardEvent[];
-  onViewAllEvents: () => void;
 }
 
-export default function UpcomingSection({
-  events,
-  onViewAllEvents,
-}: UpcomingSectionProps) {
+export default function UpcomingSection({ events }: UpcomingSectionProps) {
   return (
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h2>Up next</h2>
 
-        <Button
-          variant="ghost"
-          className="px-0 text-primary hover:text-primary"
-          onClick={onViewAllEvents}
+        <Link
+          to="/events"
+          className={buttonVariants({
+            variant: "ghost",
+            className: "px-0 text-primary hover:text-primary",
+          })}
         >
           View all events →
-        </Button>
+        </Link>
       </div>
 
       {events.length === 0 ? (

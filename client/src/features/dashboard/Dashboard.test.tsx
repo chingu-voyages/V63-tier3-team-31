@@ -265,6 +265,9 @@ describe("Dashboard", () => {
         screen.getByText("Design Systems Meetup"),
       ).toBeInTheDocument();
       expect(
+        screen.getByRole("link", { name: "View event: Design Systems Meetup" }),
+      ).toHaveAttribute("href", "/events/event-1");
+      expect(
         screen.getByText("Today 6:00 PM to 9:00 PM"),
       ).toBeInTheDocument();
       expect(screen.getByText("Brooklyn Studio")).toBeInTheDocument();
@@ -272,7 +275,16 @@ describe("Dashboard", () => {
       expect(
         screen.getByText("Community Hack Night"),
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "View event: Community Hack Night" }),
+      ).toHaveAttribute("href", "/events/event-2");
       expect(screen.getByText("Product Launch Party")).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "View event: Product Launch Party" }),
+      ).toHaveAttribute("href", "/events/event-3");
+      expect(
+        screen.getByRole("link", { name: "View all events →" }),
+      ).toHaveAttribute("href", "/events");
 
       for (const activity of activities) {
         expect(screen.getByText(activity.text)).toBeInTheDocument();

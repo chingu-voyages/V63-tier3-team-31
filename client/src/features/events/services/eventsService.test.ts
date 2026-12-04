@@ -6,7 +6,7 @@ import type {
   EventsResponse,
   EventSummaryResponse,
 } from "../../dashboard/types";
-import { getEventById, getEventSummary, getEvents } from "./eventsService";
+import { getEventSummary, getEvents } from "./eventsService";
 
 vi.mock("@/lib/apiFetch", () => ({
   apiFetch: vi.fn(),
@@ -70,13 +70,4 @@ describe("eventsService", () => {
     );
   });
 
-  it("requests an event detail by encoded id", async () => {
-    mockedApiFetch.mockResolvedValue({});
-
-    await getEventById("event/with spaces");
-
-    expect(mockedApiFetch).toHaveBeenCalledWith(
-      "/api/events/event%2Fwith%20spaces",
-    );
-  });
 });

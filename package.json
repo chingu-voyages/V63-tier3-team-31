@@ -15,7 +15,9 @@
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces",
     "test:client": "npm run test -w client",
-    "test:server": "npm run test -w server"
+    "test:server": "npm run test -w server",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui"
   },
   "repository": {
     "type": "git",
@@ -34,6 +36,7 @@
     "server"
   ],
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "concurrently": "^10.0.7"
   }
 }

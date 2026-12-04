@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://v63-tier3-team-31.onrender.com/api/:path*"
+    }
+  ]
+}

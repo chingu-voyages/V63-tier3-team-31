@@ -89,6 +89,12 @@ PORT=8080
 DATABASE_URL=postgresql://username:password@localhost:5432/eventsphere
 ```
 
+Also copy `client/.env.example` to `client/.env`. It sets `VITE_BACKEND_URL`, which the Vite dev server uses to proxy `/api` requests to the Express server:
+
+```env
+VITE_BACKEND_URL=http://localhost:8080
+```
+
 Run the migrations from the repository root:
 
 ```bash

@@ -1,0 +1,142 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import type { EventAttendeesResponse } from "../types";
+import { useEventAttendees } from "../hooks/useEventDetailsQueries";
+import EventAttendeeCards from "./EventAttendeeCards";
+import EventAttendeeTable from "./EventAttendeeTable";
+import EventAttendeesEmptyState from "./EventAttendeesEmptyState";
+import EventAttendeesLoading from "./EventAttendeesLoading";
+
+const mobilePageStep = 3;
+
+interface EventAttendeesSectionProps {
+  userId: string | null;
+  eventId: string;
+  registeredAttendeeCount: number;
+}
+
+export default function EventAttendeesSection({
+  userId,
+  eventId,
+  registeredAttendeeCount,
+}: EventAttendeesSectionProps) {
+  const queryClient = useQueryClient();
+  const [queryPage, setQueryPage] = useState(1);
+  const [desktopPage, setDesktopPage] = useState(1);
+  const [mobileVisibleCount, setMobileVisibleCount] = useState(mobilePageStep);
+  const attendeesQuery = useEventAttendees(userId, eventId, queryPage);
+
+  const attendeePages = Array.from(
+    { length: Math.max(queryPage, desktopPage) },
+    (_, index) =>
+      queryClient.getQueryData<EventAttendeesResponse>([
+        "events",
+        "attendees",
+        userId,
+        eventId,
+        index + 1,
+      ]),
+  )
+    .filter((page): page is EventAttendeesResponse => page !== undefined)
+    .sort((first, second) => first.pagination.page - second.pagination.page);
+  const contiguousPages: EventAttendeesResponse[] = [];
+  for (let pageNumber = 1; pageNumber <= attendeePages.length; pageNumber += 1) {
+    const page = attendeePages.find(
+      (loadedPage) => loadedPage.pagination.page === pageNumber,
+    );
+    if (!page) break;
+    contiguousPages.push(page);
+  }
+
+  const attendees = contiguousPages.flatMap((page) => page.attendees);
+  const pagination = attendeePages[0]?.pagination;
+  const totalItems = pagination?.totalItems ?? registeredAttendeeCount;
+  const totalPages = pagination?.totalPages ?? 0;
+  const currentPage = attendeePages.find(
+    (page) => page.pagination.page === desktopPage,
+  );
+  const currentAttendees = currentPage?.attendees ?? [];
+
+  function goToPage(page: number) {
+    if (page === desktopPage || attendeesQuery.isFetching) return;
+    setDesktopPage(page);
+    setQueryPage(page);
+  }
+
+  function loadMore() {
+    if (attendees.length > mobileVisibleCount) {
+      setMobileVisibleCount((visibleCount) => visibleCount + mobilePageStep);
+      return;
+    }
+
+    let nextPage = 1;
+    while (
+      attendeePages.some((loadedPage) => loadedPage.pagination.page === nextPage)
+    ) {
+      nextPage += 1;
+    }
+    if (nextPage <= totalPages && !attendeesQuery.isFetching) {
+      setQueryPage(nextPage);
+    }
+  }
+
+  return (
+    <section aria-labelledby="attendees-heading" className="space-y-3">
+      <div className="flex items-center gap-2">
+        <h2
+          id="attendees-heading"
+          className="text-lg font-bold text-foreground sm:text-xl"
+        >
+          Attendees
+        </h2>
+        <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+          {pagination?.totalItems ?? registeredAttendeeCount}
+        </span>
+      </div>
+
+      {attendeesQuery.isError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-card p-5 text-sm text-foreground"
+        >
+          <span>Could not load event attendees.</span>
+          <button
+            type="button"
+            onClick={() => void attendeesQuery.refetch()}
+            className="font-medium text-primary hover:underline"
+          >
+            Retry
+          </button>
+        </div>
+      ) : attendeesQuery.isPending && attendeePages.length === 0 ? (
+        <EventAttendeesLoading />
+      ) : totalItems === 0 ? (
+        <EventAttendeesEmptyState />
+      ) : (
+        <>
+          {currentPage ? (
+            <EventAttendeeTable
+              attendees={currentAttendees}
+              page={desktopPage}
+              totalItems={totalItems}
+              totalPages={totalPages}
+              isLoadingPage={attendeesQuery.isFetching}
+              onPageChange={goToPage}
+            />
+          ) : (
+            <div className="hidden md:block">
+              <EventAttendeesLoading />
+            </div>
+          )}
+          <EventAttendeeCards
+            attendees={attendees.slice(0, mobileVisibleCount)}
+            totalItems={totalItems}
+            visibleCount={mobileVisibleCount}
+            isLoadingMore={attendeesQuery.isFetching}
+            onLoadMore={loadMore}
+          />
+        </>
+      )}
+    </section>
+  );
+}

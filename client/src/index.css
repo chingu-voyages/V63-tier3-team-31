@@ -225,3 +225,18 @@
         @apply bg-card rounded-xl border p-4 shadow-sm md:p-6 lg:bg-transparent lg:rounded-none lg:border-0 lg:p-0 lg:shadow-none;
     }
 }
+
+@media (max-width: 767px) {
+    [data-sonner-toaster] {
+        left: 16px !important;
+        right: 16px !important;
+        width: calc(100% - 32px) !important;
+        max-width: none !important;
+    }
+
+    [data-sonner-toaster] [data-sonner-toast] {
+        width: 100% !important;
+        box-sizing: border-box;
+        border-radius: 12px;
+    }
+}

@@ -46,7 +46,7 @@ export function createEventsController(db: Db) {
         .select()
         .from(events)
         .where(
-          and(eq(events.id, eventId), eq(events.userId, res.locals.userId)),
+          and(eq(events.id, eventId), eq(events.userId, getHost(res).id)),
         )
         .limit(1);
 
@@ -108,7 +108,7 @@ export function createEventsController(db: Db) {
         .select({ id: events.id })
         .from(events)
         .where(
-          and(eq(events.id, eventId), eq(events.userId, res.locals.userId)),
+          and(eq(events.id, eventId), eq(events.userId, getHost(res).id)),
         )
         .limit(1);
 

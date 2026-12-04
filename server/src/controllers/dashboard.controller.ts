@@ -155,46 +155,6 @@ export function createDashboardController(db: Db, options: AuthOptions) {
     }
   }
 
-  /** GET /api/events/:id: Returns an event owned by the current user. */
-  async function getEventById(req: Request, res: Response) {
-    try {
-      const session = await getSession(req, res);
-      if (!session) return;
-
-      const eventId = req.params.id;
-      if (typeof eventId !== "string" || !isUuid(eventId)) {
-        res.status(404).json({ error: "Event not found" });
-        return;
-      }
-
-      const now = new Date();
-      const status = eventStatusAt(now);
-      const [event] = await db
-        .select({
-          ...getTableColumns(events),
-          status,
-        })
-        .from(events)
-        .where(
-          and(
-            eq(events.id, eventId),
-            eq(events.userId, session.user.id),
-          ),
-        )
-        .limit(1);
-
-      if (!event) {
-        res.status(404).json({ error: "Event not found" });
-        return;
-      }
-
-      res.status(200).json(event);
-    } catch (error) {
-      console.error("get event failed", error);
-      res.status(500).json({ error: "Could not load event" });
-    }
-  }
-
   /** GET /api/events: Returns the current user's events with pagination. */
   async function getEvents(req: Request, res: Response) {
     try {
@@ -334,7 +294,6 @@ export function createDashboardController(db: Db, options: AuthOptions) {
 
   return {
     getDashboard,
-    getEventById,
     getEventsSummary,
     getEvents,
     getRecentActivities,

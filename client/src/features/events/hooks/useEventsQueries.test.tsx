@@ -4,23 +4,16 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
-  EventResponse,
   EventsResponse,
   EventSummaryResponse,
 } from "../../dashboard/types";
 import {
-  getEventById,
   getEventSummary,
   getEvents,
 } from "../services/eventsService";
-import {
-  useEventDetails,
-  useEventSummary,
-  useEventsList,
-} from "./useEventsQueries";
+import { useEventSummary, useEventsList } from "./useEventsQueries";
 
 vi.mock("../services/eventsService", () => ({
-  getEventById: vi.fn(),
   getEventSummary: vi.fn(),
   getEvents: vi.fn(),
 }));
@@ -85,7 +78,6 @@ describe("useEventSummary", () => {
       completed: 5,
     });
   });
-
   it("uses a user-scoped query key", async () => {
     vi.mocked(getEventSummary).mockResolvedValue(summaryResponse);
 
@@ -157,57 +149,5 @@ describe("useEventsList", () => {
 
     expect(result.current.fetchStatus).toBe("idle");
     expect(getEvents).not.toHaveBeenCalled();
-  });
-});
-
-describe("useEventDetails", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  it("includes user and event id in its query key", async () => {
-    const event: EventResponse = {
-      id: "event-1",
-      userId: "user-1",
-      name: "Meetup",
-      description: "Details",
-      venue: null,
-      eventType: "physical",
-      startAt: "2026-12-10T18:00:00.000Z",
-      endAt: "2026-12-10T21:00:00.000Z",
-      expectedAttendance: 10,
-      ticketPrice: "0.00",
-      currency: "USD",
-      registrationLink: null,
-      imageUrl: null,
-      status: "upcoming",
-      createdAt: "2026-12-01T10:00:00.000Z",
-      updatedAt: "2026-12-01T10:00:00.000Z",
-    };
-    vi.mocked(getEventById).mockResolvedValue(event);
-
-    const { queryClient, Wrapper } = createWrapper();
-    const { result } = renderHook(
-      () => useEventDetails("user-1", "event-1"),
-      { wrapper: Wrapper },
-    );
-
-    await waitFor(() => expect(result.current.isSuccess).toBe(true));
-
-    expect(getEventById).toHaveBeenCalledWith("event-1");
-    expect(
-      queryClient.getQueryData(["events", "detail", "user-1", "event-1"]),
-    ).toEqual(event);
-  });
-
-  it("does not fetch without a user or event id", () => {
-    const { Wrapper } = createWrapper();
-    const { result } = renderHook(
-      () => useEventDetails(null, undefined),
-      { wrapper: Wrapper },
-    );
-
-    expect(result.current.fetchStatus).toBe("idle");
-    expect(getEventById).not.toHaveBeenCalled();
   });
 });

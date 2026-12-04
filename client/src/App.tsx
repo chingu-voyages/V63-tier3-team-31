@@ -7,7 +7,7 @@ import Account from "./features/account/Account";
 import Analytics from "./features/analytics/Analytics";
 import CheckIn from "./features/check-in/CheckIn";
 import Events from "./features/events/Events";
-import EventDetails from "./features/events/EventDetails";
+import EventDetails from "./features/events/details/EventDetails";
 import ProtectedRoute from "./features/auth/components/ProtectedRout";
 import { Toaster } from "sonner";
 

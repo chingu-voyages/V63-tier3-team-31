@@ -7,7 +7,9 @@ import { useDeleteEvent } from "./useDeleteEvent";
 
 const mocks = vi.hoisted(() => ({ deleteEvent: vi.fn() }));
 
-vi.mock("../services/eventService", () => ({ deleteEvent: mocks.deleteEvent }));
+vi.mock("../services/eventDetailsService", () => ({
+  deleteEvent: mocks.deleteEvent,
+}));
 
 function setup() {
   const queryClient = new QueryClient({

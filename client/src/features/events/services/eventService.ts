@@ -8,7 +8,3 @@ export function createEvent(payload: CreateEventPayload): Promise<CreateEventRes
     body: JSON.stringify(payload),
   });
 }
-
-export function deleteEvent(id: string): Promise<void> {
-  return apiFetch<void>(`/api/events/${encodeURIComponent(id)}`, { method: "DELETE" });
-}

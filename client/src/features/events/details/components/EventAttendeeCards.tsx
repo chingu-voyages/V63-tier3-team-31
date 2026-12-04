@@ -1,0 +1,76 @@
+import { ChevronRight } from "lucide-react";
+import type { EventAttendee } from "../types";
+
+function formatAttendeeDate(value: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(value));
+}
+
+interface EventAttendeeCardsProps {
+  attendees: EventAttendee[];
+  totalItems: number;
+  visibleCount: number;
+  isLoadingMore: boolean;
+  onLoadMore: () => void;
+}
+
+export default function EventAttendeeCards({
+  attendees,
+  totalItems,
+  visibleCount,
+  isLoadingMore,
+  onLoadMore,
+}: EventAttendeeCardsProps) {
+  return (
+    <div className="space-y-2 md:hidden">
+      {attendees.map((attendee) => (
+        <article
+          key={attendee.id}
+          className="rounded-xl border border-border bg-card p-3.5 shadow-sm"
+        >
+          <p className="text-sm font-semibold text-foreground">
+            {attendee.name}
+          </p>
+          <p className="mt-0.5 break-all text-xs text-muted-foreground">
+            {attendee.email || "No email provided"}
+          </p>
+          <dl className="mt-3 grid grid-cols-2 gap-3">
+            <div>
+              <dt className="text-[11px] text-muted-foreground">
+                Registration ID
+              </dt>
+              <dd className="mt-0.5 text-xs font-medium text-foreground">
+                {attendee.registrationId}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-muted-foreground">
+                Registration date
+              </dt>
+              <dd className="mt-0.5 text-xs font-medium text-foreground">
+                {formatAttendeeDate(attendee.registeredAt)}
+              </dd>
+            </div>
+          </dl>
+        </article>
+      ))}
+      <p className="py-1 text-center text-xs text-muted-foreground">
+        Showing {Math.min(visibleCount, totalItems)} of {totalItems} attendees
+      </p>
+      {visibleCount < totalItems && (
+        <button
+          type="button"
+          disabled={isLoadingMore}
+          onClick={onLoadMore}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition hover:bg-muted disabled:opacity-60"
+        >
+          {isLoadingMore ? "Loading..." : "Load More"}
+          {!isLoadingMore && <ChevronRight className="size-4 rotate-90" />}
+        </button>
+      )}
+    </div>
+  );
+}

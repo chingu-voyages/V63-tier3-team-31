@@ -1,16 +1,21 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 
-import type { User } from "../auth/types";
-import type { EventResponse } from "../dashboard/types";
-import { formatEventDateRange } from "../dashboard/services/dashboardMappers";
+import type { User } from "../../auth/types";
+import type {
+  EventAttendee,
+  EventAttendeesResponse,
+  EventDetailsResponse,
+} from "./types";
 import { ApiError } from "@/lib/ApiError";
 import EventDetails from "./EventDetails";
 
 const mocks = vi.hoisted(() => ({
   useEventDetails: vi.fn(),
+  useEventAttendees: vi.fn(),
   useAuth: vi.fn(),
   deleteMutateAsync: vi.fn(),
   deleteIsPending: false,
@@ -26,20 +31,29 @@ vi.mock("./hooks/useDeleteEvent", () => ({
 
 vi.mock("@/lib/showMessage", () => ({ showMessage: mocks.showMessage }));
 
-vi.mock("./hooks/useEventsQueries", () => ({
+vi.mock("./hooks/useEventDetailsQueries", () => ({
+  useEventAttendees: mocks.useEventAttendees,
   useEventDetails: mocks.useEventDetails,
 }));
 
-vi.mock("../auth/context/AuthContext", () => ({
+vi.mock("../../auth/context/AuthContext", () => ({
   useAuth: mocks.useAuth,
 }));
 
 type QueryMock = {
-  data?: EventResponse;
+  data?: EventDetailsResponse;
   isPending: boolean;
   isError: boolean;
   isFetching: boolean;
   error: unknown;
+  refetch: Mock;
+};
+
+type AttendeesQueryMock = {
+  data?: EventAttendeesResponse;
+  isPending: boolean;
+  isError: boolean;
+  isFetching: boolean;
   refetch: Mock;
 };
 
@@ -49,7 +63,7 @@ const user: User = {
   accountType: "registered",
 };
 
-const event: EventResponse = {
+const event: EventDetailsResponse = {
   id: "event-1",
   userId: "user-1",
   name: "Community Meetup",
@@ -66,9 +80,44 @@ const event: EventResponse = {
   status: "upcoming",
   createdAt: "2026-12-01T10:00:00.000Z",
   updatedAt: "2026-12-01T10:00:00.000Z",
+  registeredAttendeeCount: 6,
+  confirmedCheckInCount: 2,
+  ticketRevenue: "75.00",
 };
 
-function successQuery(data: EventResponse): QueryMock {
+const attendees: EventAttendee[] = Array.from({ length: 6 }, (_, index) => ({
+  id: `attendee-${index + 1}`,
+  eventId: event.id,
+  name: `Attendee ${index + 1}`,
+  email: `attendee${index + 1}@example.com`,
+  registrationId: `REG-${index + 1}`,
+  registeredAt: `2026-12-0${index + 1}T10:00:00.000Z`,
+  checkedIn: false,
+  checkedInAt: null,
+}));
+
+function successAttendeesQuery(
+  attendeeList: EventAttendee[] = attendees,
+  totalItems = 8,
+): AttendeesQueryMock {
+  return {
+    data: {
+      attendees: attendeeList,
+      pagination: {
+        page: 1,
+        limit: 6,
+        totalItems,
+        totalPages: Math.ceil(totalItems / 6),
+      },
+    },
+    isPending: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  };
+}
+
+function successQuery(data: EventDetailsResponse): QueryMock {
   return {
     data,
     isPending: false,
@@ -79,17 +128,31 @@ function successQuery(data: EventResponse): QueryMock {
   };
 }
 
-function renderDetails(query: QueryMock, refreshUser = vi.fn()) {
+function renderDetails(
+  query: QueryMock,
+  refreshUser = vi.fn(),
+  attendeesQuery = successAttendeesQuery(),
+) {
   mocks.useEventDetails.mockReturnValue(query);
+  mocks.useEventAttendees.mockReturnValue(attendeesQuery);
   mocks.useAuth.mockReturnValue({ user, refreshUser });
+  const queryClient = new QueryClient();
+  if (attendeesQuery.data) {
+    queryClient.setQueryData(
+      ["events", "attendees", user.id, "event-1", attendeesQuery.data.pagination.page],
+      attendeesQuery.data,
+    );
+  }
 
   return render(
-    <MemoryRouter initialEntries={["/events/event-1"]}>
-      <Routes>
-        <Route path="/events/:id" element={<EventDetails />} />
-        <Route path="/events" element={<h1>Events list</h1>} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/events/event-1"]}>
+        <Routes>
+          <Route path="/events/:id" element={<EventDetails />} />
+          <Route path="/events" element={<h1>Events list</h1>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 
@@ -99,24 +162,31 @@ describe("EventDetails", () => {
     mocks.deleteIsPending = false;
   });
 
-  it("loads the requested event and renders details from the API response", () => {
+  it("loads event details and attendees from their APIs", () => {
     renderDetails(successQuery(event));
 
     expect(mocks.useEventDetails).toHaveBeenCalledWith("user-1", "event-1");
+    expect(mocks.useEventAttendees).toHaveBeenCalledWith(
+      "user-1",
+      "event-1",
+      1,
+    );
     expect(
       screen.getByRole("heading", { name: "Community Meetup" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(formatEventDateRange(event.startAt, event.endAt)),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Date")).toBeInTheDocument();
+    expect(screen.getByText("Time")).toBeInTheDocument();
     expect(screen.getByText(event.description)).toBeInTheDocument();
     expect(screen.getByText("Main Hall")).toBeInTheDocument();
     expect(screen.getByText("physical")).toBeInTheDocument();
     expect(screen.getByText("40")).toBeInTheDocument();
-    expect(screen.getByText("12.50 USD")).toBeInTheDocument();
+    expect(screen.getByText("Ticket Price")).toBeInTheDocument();
+    expect(screen.getByText("$12.50")).toBeInTheDocument();
+    expect(screen.queryByText("Ticket Revenue")).not.toBeInTheDocument();
     expect(screen.getByText("Upcoming")).toBeInTheDocument();
+    expect(screen.getAllByText("Attendee 1")).toHaveLength(2);
     expect(
-      screen.getByRole("link", { name: "Back to events" }),
+      screen.getByRole("link", { name: "Back to Events" }),
     ).toHaveAttribute("href", "/events");
   });
 
@@ -134,6 +204,89 @@ describe("EventDetails", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows an attendee loading state when their request is pending", () => {
+    renderDetails(successQuery(event), vi.fn(), {
+      isPending: true,
+      isError: false,
+      isFetching: true,
+      refetch: vi.fn(),
+    });
+
+    expect(
+      screen.getByRole("status", { name: "Loading attendees" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an empty state when an event has no attendees", () => {
+    renderDetails(
+      successQuery({ ...event, registeredAttendeeCount: 0 }),
+      vi.fn(),
+      successAttendeesQuery([], 0),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "No attendees yet" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("When someone registers, they’ll appear here."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a retry action when attendees cannot be loaded", () => {
+    renderDetails(successQuery(event), vi.fn(), {
+      isPending: false,
+      isError: true,
+      isFetching: false,
+      refetch: vi.fn(),
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not load event attendees.",
+    );
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("expands a long description and exposes the full title in a tooltip", () => {
+    const longTitle =
+      "A very long community event title that needs to be truncated in the details layout";
+    const longDescription = "A detailed event description. ".repeat(12);
+    renderDetails(
+      successQuery({ ...event, name: longTitle, description: longDescription }),
+    );
+
+    expect(
+      screen.getByText(longTitle, { selector: ".truncate" }),
+    ).toHaveAttribute("aria-describedby", "event-title-tooltip");
+    expect(screen.getByRole("tooltip")).toHaveTextContent(longTitle);
+    const description = screen.getByText(/A detailed event description/);
+    expect(description).toHaveClass("line-clamp-2");
+
+    fireEvent.click(screen.getByRole("button", { name: "Read more" }));
+
+    expect(screen.getByRole("button", { name: "Read less" })).toBeInTheDocument();
+    expect(description).toHaveClass(
+      "whitespace-pre-wrap",
+      "lg:max-h-24",
+      "lg:overflow-y-auto",
+    );
+    expect(description).toHaveAttribute("tabindex", "0");
+  });
+
+  it("reveals more mobile attendees before requesting the next page", () => {
+    renderDetails(successQuery(event));
+
+    expect(screen.getByText("Showing 3 of 8 attendees")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Load More" }));
+
+    expect(screen.getByText("Showing 6 of 8 attendees")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Load More" }));
+    expect(mocks.useEventAttendees).toHaveBeenLastCalledWith(
+      "user-1",
+      "event-1",
+      2,
+    );
+  });
+
   it("shows a not-found state for events unavailable to the user", () => {
     renderDetails({
       isPending: false,
@@ -147,7 +300,7 @@ describe("EventDetails", () => {
       screen.getByRole("heading", { name: "Event not found" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Back to events" }),
+      screen.getByRole("link", { name: "Back to Events" }),
     ).toHaveAttribute("href", "/events");
   });
 

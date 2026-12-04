@@ -29,41 +29,47 @@ export default function HappeningNowSection({
                 </div>
                 // Your existing ongoing event card
             ) : (
-                <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-                    <div className="grid gap-6 md:grid-cols-[320px_minmax(0,1fr)] md:items-center">
-                        {/* Left side - image */}
-                        <div className="relative overflow-hidden rounded-xl">
-                            <EventImage
-                                src={event.imageUrl}
-                                alt={event.title}
-                                className="h-56 w-full md:h-48"
-                            />
+                <Link
+                    to={`/events/${encodeURIComponent(event.id)}`}
+                    aria-label={`View event: ${event.title}`}
+                    className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                    <article className="rounded-2xl border border-border bg-card p-5 shadow-sm transition-shadow group-hover:shadow-md">
+                        <div className="grid gap-6 md:grid-cols-[320px_minmax(0,1fr)] md:items-center">
+                            {/* Left side - image */}
+                            <div className="relative overflow-hidden rounded-xl">
+                                <EventImage
+                                    src={event.imageUrl}
+                                    alt={event.title}
+                                    className="h-56 w-full md:h-48"
+                                />
 
-                            <span className="caption-text absolute left-3 top-3 rounded-full bg-emerald-600 px-3 py-1 text-white">
-                                Ongoing
-                            </span>
-                        </div>
+                                <span className="caption-text absolute left-3 top-3 rounded-full bg-emerald-600 px-3 py-1 text-white">
+                                    Ongoing
+                                </span>
+                            </div>
 
-                        {/* Right side - only the 3 data */}
-                        <div className="min-w-0 space-y-4">
-                            <h3 className="text-[20px] font-bold sm:text-[24px]">
-                                {event.title}
-                            </h3>
+                            {/* Right side - only the 3 data */}
+                            <div className="min-w-0 space-y-4">
+                                <h3 className="text-[20px] font-bold sm:text-[24px]">
+                                    {event.title}
+                                </h3>
 
-                            <div className="space-y-3 text-muted-foreground">
-                                <div className="flex items-center gap-2">
-                                    <Clock3 className="size-4 shrink-0" />
-                                    <span className="body-regular">{event.dateTimeLabel}</span>
-                                </div>
+                                <div className="space-y-3 text-muted-foreground">
+                                    <div className="flex items-center gap-2">
+                                        <Clock3 className="size-4 shrink-0" />
+                                        <span className="body-regular">{event.dateTimeLabel}</span>
+                                    </div>
 
-                                <div className="flex items-center gap-2">
-                                    <MapPin className="size-4 shrink-0" />
-                                    <span className="body-regular">{event.venue}</span>
+                                    <div className="flex items-center gap-2">
+                                        <MapPin className="size-4 shrink-0" />
+                                        <span className="body-regular">{event.venue}</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                </div >
+                    </article>
+                </Link>
             )
             }
         </section >

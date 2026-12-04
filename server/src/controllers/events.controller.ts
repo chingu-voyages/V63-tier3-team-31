@@ -1,11 +1,13 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
 import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
-import { attendees } from "../db/schema/attendees.js";
-import { events } from "../db/schema/events.js";
 import { calculateEventStatus } from "../utils/eventStatus.js";
 import { getHost } from "../middlewares/requireAuth.js";
-import { createEvent, deleteEvent } from "../services/event.service.js";
+import {
+  createEvent,
+  deleteEvent,
+  loadEventAttendees,
+  loadEventDetails,
+} from "../services/event.service.js";
 import { validateCreateEvent } from "../validators/createEvent.validator.js";
 
 function isUuid(value: string) {
@@ -42,28 +44,13 @@ export function createEventsController(db: Db) {
         return;
       }
 
-      const [event] = await db
-        .select()
-        .from(events)
-        .where(
-          and(eq(events.id, eventId), eq(events.userId, getHost(res).id)),
-        )
-        .limit(1);
-
-      if (!event) {
+      const eventDetails = await loadEventDetails(db, getHost(res).id, eventId);
+      if (!eventDetails) {
         res.status(404).json({ error: "Event not found" });
         return;
       }
 
-      const [attendeeCounts] = await db
-        .select({
-          registeredAttendeeCount: count(),
-          confirmedCheckInCount: sql<number>`
-            count(*) filter (where ${attendees.checkedIn} = true)
-          `.mapWith(Number),
-        })
-        .from(attendees)
-        .where(eq(attendees.eventId, eventId));
+      const { event, attendeeCounts } = eventDetails;
 
       res.status(200).json({
         ...event,
@@ -104,40 +91,25 @@ export function createEventsController(db: Db) {
         return;
       }
 
-      const [event] = await db
-        .select({ id: events.id })
-        .from(events)
-        .where(
-          and(eq(events.id, eventId), eq(events.userId, getHost(res).id)),
-        )
-        .limit(1);
-
-      if (!event) {
+      const eventAttendees = await loadEventAttendees(
+        db,
+        getHost(res).id,
+        eventId,
+        limit,
+        offset,
+      );
+      if (!eventAttendees) {
         res.status(404).json({ error: "Event not found" });
         return;
       }
 
-      const where = eq(attendees.eventId, eventId);
-      const [countResult] = await db
-        .select({ totalItems: count() })
-        .from(attendees)
-        .where(where);
-
-      const attendeeList = await db
-        .select()
-        .from(attendees)
-        .where(where)
-        .orderBy(asc(attendees.registeredAt), asc(attendees.id))
-        .limit(limit)
-        .offset(offset);
-
       res.status(200).json({
-        attendees: attendeeList,
+        attendees: eventAttendees.attendees,
         pagination: {
           page,
           limit,
-          totalItems: countResult.totalItems,
-          totalPages: Math.ceil(countResult.totalItems / limit),
+          totalItems: eventAttendees.totalItems,
+          totalPages: Math.ceil(eventAttendees.totalItems / limit),
         },
       });
     } catch (error) {

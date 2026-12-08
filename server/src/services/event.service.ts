@@ -1,8 +1,10 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, count, eq, or, sql } from "drizzle-orm";
 import type { Db } from "../db/types.js";
 import { activityLogs } from "../db/schema/activityLogs.js";
 import { attendees } from "../db/schema/attendees.js";
 import { events } from "../db/schema/events.js";
+import type { NewAttendeeInput } from "../validators/createAttendee.validator.js";
 import type { NewEventInput } from "../validators/createEvent.validator.js";
 
 export async function loadEventDetails(db: Db, userId: string, eventId: string) {
@@ -27,12 +29,15 @@ export async function loadEventDetails(db: Db, userId: string, eventId: string) 
   return { event, attendeeCounts };
 }
 
-export async function loadEventAttendees(
+function normalizeAttendeeName(name: string) {
+  return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+export async function searchEventAttendeeNames(
   db: Db,
   userId: string,
   eventId: string,
-  limit: number,
-  offset: number,
+  searchTerm: string,
 ) {
   const [event] = await db
     .select({ id: events.id })
@@ -42,7 +47,38 @@ export async function loadEventAttendees(
 
   if (!event) return null;
 
-  const where = eq(attendees.eventId, eventId);
+  const attendeeNames = await db
+    .select({ id: attendees.id, name: attendees.name })
+    .from(attendees)
+    .where(eq(attendees.eventId, eventId));
+  const normalizedTerm = normalizeAttendeeName(searchTerm);
+
+  return attendeeNames
+    .filter((attendee) =>
+      normalizeAttendeeName(attendee.name).includes(normalizedTerm),
+    )
+    .sort((first, second) => first.name.localeCompare(second.name));
+}
+
+export async function loadEventAttendees(
+  db: Db,
+  userId: string,
+  eventId: string,
+  limit: number,
+  offset: number,
+  attendeeId?: string,
+) {
+  const [event] = await db
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.id, eventId), eq(events.userId, userId)))
+    .limit(1);
+
+  if (!event) return null;
+
+  const where = attendeeId
+    ? and(eq(attendees.eventId, eventId), eq(attendees.id, attendeeId))
+    : eq(attendees.eventId, eventId);
   const [countResult] = await db
     .select({ totalItems: count() })
     .from(attendees)
@@ -57,6 +93,147 @@ export async function loadEventAttendees(
     .offset(offset);
 
   return { attendees: attendeeList, totalItems: countResult.totalItems };
+}
+
+export type CreateAttendeeResult =
+  | { kind: "event_not_found" }
+  | { kind: "duplicate" }
+  | { kind: "created"; attendee: typeof attendees.$inferSelect };
+
+const attendeeDuplicateConstraints = new Set([
+  "attendees_event_normalized_name_idx",
+  "attendees_event_normalized_email_idx",
+]);
+
+function isDuplicateAttendeeConstraint(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const dbError = error as { code?: unknown; constraint?: unknown };
+  return (
+    dbError.code === "23505" &&
+    typeof dbError.constraint === "string" &&
+    attendeeDuplicateConstraints.has(dbError.constraint)
+  );
+}
+
+export async function createAttendee(
+  db: Db,
+  userId: string,
+  eventId: string,
+  input: NewAttendeeInput,
+): Promise<CreateAttendeeResult> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [event] = await tx
+        .select({ id: events.id, name: events.name })
+        .from(events)
+        .where(and(eq(events.id, eventId), eq(events.userId, userId)))
+        .limit(1);
+
+      if (!event) return { kind: "event_not_found" };
+
+      const [duplicate] = await tx
+        .select({ id: attendees.id })
+        .from(attendees)
+        .where(
+          and(
+            eq(attendees.eventId, eventId),
+            or(
+              sql`lower(btrim(${attendees.name})) = ${input.name.toLowerCase()}`,
+              sql`lower(btrim(${attendees.email})) = ${input.email}`,
+            ),
+          ),
+        )
+        .limit(1);
+
+      if (duplicate) return { kind: "duplicate" };
+
+      const [attendee] = await tx
+        .insert(attendees)
+        .values({
+          eventId,
+          name: input.name,
+          email: input.email,
+          promotionalSource: input.promotionalSource,
+          registrationId: `REG-${randomUUID()}`,
+        })
+        .returning();
+
+      await tx.insert(activityLogs).values({
+        userId,
+        eventId,
+        attendeeId: attendee.id,
+        actionType: "attendee_added",
+        message: `${attendee.name} was added to ${event.name}.`,
+      });
+
+      return { kind: "created", attendee };
+    });
+  } catch (error) {
+    if (isDuplicateAttendeeConstraint(error)) return { kind: "duplicate" };
+    throw error;
+  }
+}
+
+export type CheckInAttendeeResult =
+  | { kind: "event_not_found" }
+  | { kind: "attendee_not_found" }
+  | {
+      kind: "checked_in" | "already_checked_in";
+      attendee: typeof attendees.$inferSelect;
+    };
+
+export async function checkInAttendee(
+  db: Db,
+  userId: string,
+  eventId: string,
+  attendeeId: string,
+): Promise<CheckInAttendeeResult> {
+  return db.transaction(async (tx) => {
+    const [event] = await tx
+      .select({ id: events.id, name: events.name })
+      .from(events)
+      .where(and(eq(events.id, eventId), eq(events.userId, userId)))
+      .limit(1);
+
+    if (!event) return { kind: "event_not_found" };
+
+    const [attendee] = await tx
+      .update(attendees)
+      .set({ checkedIn: true, checkedInAt: new Date() })
+      .where(
+        and(
+          eq(attendees.id, attendeeId),
+          eq(attendees.eventId, eventId),
+          eq(attendees.checkedIn, false),
+        ),
+      )
+      .returning();
+
+    if (attendee) {
+      await tx.insert(activityLogs).values({
+        userId,
+        eventId,
+        attendeeId,
+        actionType: "attendee_checked_in",
+        message: `${attendee.name} checked in to ${event.name}.`,
+      });
+      return { kind: "checked_in", attendee };
+    }
+
+    const [existingAttendee] = await tx
+      .select()
+      .from(attendees)
+      .where(
+        and(
+          eq(attendees.id, attendeeId),
+          eq(attendees.eventId, eventId),
+        ),
+      )
+      .limit(1);
+
+    if (!existingAttendee) return { kind: "attendee_not_found" };
+    return { kind: "already_checked_in", attendee: existingAttendee };
+  });
 }
 
 /** Creates a Host's Event and records it in their recent activity, in one transaction. */

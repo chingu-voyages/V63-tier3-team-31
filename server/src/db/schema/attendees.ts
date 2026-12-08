@@ -1,5 +1,6 @@
 import {
   pgTable,
+  pgEnum,
   uuid,
   varchar,
   timestamp,
@@ -11,6 +12,13 @@ import {
 import { sql } from "drizzle-orm";
 
 import { events } from "./events.js";
+
+export const promotionalSourceEnum = pgEnum("promotional_source", [
+  "Email",
+  "Referral",
+  "Website",
+  "Social Media",
+]);
 
 export const attendees = pgTable(
   "attendees",
@@ -24,6 +32,8 @@ export const attendees = pgTable(
     name: varchar("name", { length: 100 }).notNull(),
 
     email: varchar("email", { length: 255 }),
+
+    promotionalSource: promotionalSourceEnum("promotional_source"),
 
     registrationId: varchar("registration_id", { length: 100 })
       .notNull(),
@@ -45,6 +55,15 @@ export const attendees = pgTable(
       table.eventId,
       table.registrationId,
     ),
+
+    uniqueIndex("attendees_event_normalized_name_idx").on(
+      table.eventId,
+      sql`lower(btrim(${table.name}))`,
+    ),
+
+    uniqueIndex("attendees_event_normalized_email_idx")
+      .on(table.eventId, sql`lower(btrim(${table.email}))`)
+      .where(sql`${table.email} IS NOT NULL`),
 
     check(
       "attendees_check_in_consistency",

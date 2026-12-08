@@ -16,6 +16,7 @@ import EventDetails from "./EventDetails";
 const mocks = vi.hoisted(() => ({
   useEventDetails: vi.fn(),
   useEventAttendees: vi.fn(),
+  useAttendeeSuggestions: vi.fn(),
   useAuth: vi.fn(),
   deleteMutateAsync: vi.fn(),
   deleteIsPending: false,
@@ -34,6 +35,10 @@ vi.mock("@/lib/showMessage", () => ({ showMessage: mocks.showMessage }));
 vi.mock("./hooks/useEventDetailsQueries", () => ({
   useEventAttendees: mocks.useEventAttendees,
   useEventDetails: mocks.useEventDetails,
+}));
+
+vi.mock("./hooks/useAttendeeSuggestions", () => ({
+  useAttendeeSuggestions: mocks.useAttendeeSuggestions,
 }));
 
 vi.mock("../../auth/context/AuthContext", () => ({
@@ -91,6 +96,7 @@ const attendees: EventAttendee[] = Array.from({ length: 6 }, (_, index) => ({
   eventId: event.id,
   name: `Attendee ${index + 1}`,
   email: `attendee${index + 1}@example.com`,
+  promotionalSource: null,
   registrationId: `REG-${index + 1}`,
   registeredAt: `2026-12-0${index + 1}T10:00:00.000Z`,
   checkedIn: false,
@@ -136,6 +142,13 @@ function renderDetails(
 ) {
   mocks.useEventDetails.mockReturnValue(query);
   mocks.useEventAttendees.mockReturnValue(attendeesQuery);
+  mocks.useAttendeeSuggestions.mockReturnValue({
+    data: { suggestions: [] },
+    isPending: false,
+    isError: false,
+    isSuccess: false,
+    refetch: vi.fn(),
+  });
   mocks.useAuth.mockReturnValue({ user, refreshUser });
   const queryClient = new QueryClient();
   if (attendeesQuery.data) {
@@ -171,6 +184,7 @@ describe("EventDetails", () => {
       "user-1",
       "event-1",
       1,
+      null,
     );
     expect(
       screen.getByRole("heading", { name: "Community Meetup" }),
@@ -233,6 +247,46 @@ describe("EventDetails", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens an accessible add-attendee form from the attendee section", () => {
+    renderDetails(successQuery(event));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add Attendee" }));
+
+    expect(
+      screen.getByRole("dialog", { name: "Add Attendee" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Name/ })).toBeRequired();
+    expect(
+      screen.getByRole("textbox", { name: /Email address/ }),
+    ).toBeRequired();
+    expect(
+      screen.getByRole("option", { name: "Select a source (optional)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("filters the attendee list after selecting a suggested name", async () => {
+    renderDetails(successQuery(event));
+    mocks.useAttendeeSuggestions.mockReturnValue({
+      data: { suggestions: [{ id: "attendee-1", name: "José Alvarez" }] },
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      refetch: vi.fn(),
+    });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Search attendees" }), {
+      target: { value: "jose" },
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "José Alvarez" }));
+
+    expect(mocks.useEventAttendees).toHaveBeenLastCalledWith(
+      "user-1",
+      "event-1",
+      1,
+      "attendee-1",
+    );
+  });
+
   it("shows a retry action when attendees cannot be loaded", () => {
     renderDetails(successQuery(event), vi.fn(), {
       isPending: false,
@@ -285,6 +339,7 @@ describe("EventDetails", () => {
       "user-1",
       "event-1",
       2,
+      null,
     );
   });
 

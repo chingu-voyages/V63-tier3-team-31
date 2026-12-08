@@ -1,5 +1,5 @@
 {
-  "id": "4c266315-ab9e-456a-8adb-0aff56e7dc78",
+  "id": "dfe9a7be-c1e9-4561-b1ad-a8417bdb3756",
   "prevId": "333970f0-ce78-425b-9f2f-aa6ce08a3788",
   "version": "7",
   "dialect": "postgresql",
@@ -153,6 +153,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "promotional_source": {
+          "name": "promotional_source",
+          "type": "promotional_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
         "registration_id": {
           "name": "registration_id",
           "type": "varchar(100)",
@@ -213,6 +220,49 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attendees_event_normalized_name_idx": {
+          "name": "attendees_event_normalized_name_idx",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(btrim(\"name\"))",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "attendees_event_normalized_email_idx": {
+          "name": "attendees_event_normalized_email_idx",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(btrim(\"email\"))",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"attendees\".\"email\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -498,12 +548,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "password_hash": {
-          "name": "password_hash",
-          "type": "varchar(255)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "account_type": {
           "name": "account_type",
           "type": "account_type",
@@ -547,6 +591,16 @@
         "attendee_added",
         "attendee_checked_in",
         "check_in_reversed"
+      ]
+    },
+    "public.promotional_source": {
+      "name": "promotional_source",
+      "schema": "public",
+      "values": [
+        "Email",
+        "Referral",
+        "Website",
+        "Social Media"
       ]
     },
     "public.event_status": {

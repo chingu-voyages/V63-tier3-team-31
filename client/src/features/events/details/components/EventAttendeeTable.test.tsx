@@ -1,0 +1,79 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { EventAttendee } from "../types";
+import EventAttendeeTable from "./EventAttendeeTable";
+
+const attendee: EventAttendee = {
+  id: "attendee-1",
+  eventId: "event-1",
+  name: "Alex A Very Long Attendee Name",
+  email: "alex.a.very.long.email.address@example.com",
+  promotionalSource: "Referral",
+  registrationId: "REG-001",
+  registeredAt: "2026-12-01T10:00:00.000Z",
+  checkedIn: false,
+  checkedInAt: null,
+};
+
+function renderTable(
+  item = attendee,
+  onCheckIn = vi.fn(),
+  checkingInAttendeeId: string | null = null,
+) {
+  return {
+    onCheckIn,
+    ...render(
+      <EventAttendeeTable
+        attendees={[item]}
+        page={1}
+        totalItems={1}
+        totalPages={1}
+        isLoadingPage={false}
+        onPageChange={vi.fn()}
+        checkingInAttendeeId={checkingInAttendeeId}
+        onCheckIn={onCheckIn}
+      />,
+    ),
+  };
+}
+
+describe("EventAttendeeTable", () => {
+  it("shows source and check-in status, truncates long contact details with titles, and checks in", () => {
+    const onCheckIn = vi.fn();
+    const nameCell = attendee.name;
+    const emailCell = attendee.email!;
+    renderTable(attendee, onCheckIn);
+
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByText("Referral")).toBeInTheDocument();
+    expect(screen.getByText("Not checked in")).toBeInTheDocument();
+    expect(screen.getByText(nameCell)).toHaveAttribute("title", nameCell);
+    expect(screen.getByText(nameCell)).toHaveClass("truncate");
+    expect(screen.getByText(emailCell)).toHaveAttribute("title", emailCell);
+    expect(screen.getByText(emailCell)).toHaveClass("truncate");
+
+    fireEvent.click(screen.getByRole("button", { name: "Check in Alex A Very Long Attendee Name" }));
+
+    expect(onCheckIn).toHaveBeenCalledWith("attendee-1");
+  });
+
+  it("disables the action and reports the status while check-in is pending", () => {
+    renderTable(attendee, vi.fn(), attendee.id);
+
+    expect(screen.getByText("Not checked in")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check in Alex A Very Long Attendee Name" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Check in Alex A Very Long Attendee Name" })).toHaveTextContent(
+      "Checking in...",
+    );
+  });
+
+  it("shows checked-in status and does not allow checking in twice", () => {
+    renderTable({ ...attendee, checkedIn: true, checkedInAt: "2026-12-01T11:00:00.000Z" });
+
+    expect(screen.getByText("Checked in", { selector: "span" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Alex A Very Long Attendee Name is checked in" }),
+    ).toBeDisabled();
+  });
+});

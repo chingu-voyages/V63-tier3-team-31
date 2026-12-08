@@ -3,11 +3,18 @@ import type { Db } from "../db/types.js";
 import { calculateEventStatus } from "../utils/eventStatus.js";
 import { getHost } from "../middlewares/requireAuth.js";
 import {
+  checkInAttendee,
+  createAttendee,
   createEvent,
   deleteEvent,
   loadEventAttendees,
   loadEventDetails,
+  searchEventAttendeeNames,
 } from "../services/event.service.js";
+import {
+  DUPLICATE_ATTENDEE,
+  validateCreateAttendee,
+} from "../validators/createAttendee.validator.js";
 import { validateCreateEvent } from "../validators/createEvent.validator.js";
 
 function isUuid(value: string) {
@@ -91,12 +98,24 @@ export function createEventsController(db: Db) {
         return;
       }
 
+      const attendeeId = req.query.attendeeId;
+      if (
+        attendeeId !== undefined &&
+        (typeof attendeeId !== "string" || !isUuid(attendeeId))
+      ) {
+        res.status(400).json({
+          error: "Attendee ID must be a valid UUID",
+        });
+        return;
+      }
+
       const eventAttendees = await loadEventAttendees(
         db,
         getHost(res).id,
         eventId,
         limit,
         offset,
+        attendeeId,
       );
       if (!eventAttendees) {
         res.status(404).json({ error: "Event not found" });
@@ -115,6 +134,123 @@ export function createEventsController(db: Db) {
     } catch (error) {
       console.error("get event attendees failed", error);
       res.status(500).json({ error: "Could not load event attendees" });
+    }
+  }
+
+  async function searchAttendeeNames(req: Request, res: Response) {
+    try {
+      const { eventId } = req.params;
+      if (typeof eventId !== "string" || !isUuid(eventId)) {
+        res.status(400).json({ error: "Event ID must be a valid UUID" });
+        return;
+      }
+
+      const rawSearchTerm = req.query.q;
+      if (typeof rawSearchTerm !== "string") {
+        res.status(400).json({ error: "Search keyword is required" });
+        return;
+      }
+
+      const searchTerm = rawSearchTerm.trim();
+      if (!searchTerm) {
+        res.status(400).json({ error: "Search keyword is required" });
+        return;
+      }
+      if (searchTerm.length > 100) {
+        res.status(400).json({
+          error: "Search keyword must be 100 characters or fewer",
+        });
+        return;
+      }
+
+      const suggestions = await searchEventAttendeeNames(
+        db,
+        getHost(res).id,
+        eventId,
+        searchTerm,
+      );
+      if (!suggestions) {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+
+      res.status(200).json({ suggestions });
+    } catch (error) {
+      console.error("search event attendee names failed", error);
+      res.status(500).json({ error: "Could not search event attendees" });
+    }
+  }
+
+  async function addEventAttendee(req: Request, res: Response) {
+    const { eventId } = req.params;
+    if (typeof eventId !== "string" || !isUuid(eventId)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+
+    const result = validateCreateAttendee(req.body);
+    if (!result.ok) {
+      res.status(400).json({
+        error: "Please check the highlighted fields",
+        fields: result.errors,
+      });
+      return;
+    }
+
+    try {
+      const created = await createAttendee(
+        db,
+        getHost(res).id,
+        eventId,
+        result.value,
+      );
+      if (created.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (created.kind === "duplicate") {
+        res.status(409).json({ error: DUPLICATE_ATTENDEE });
+        return;
+      }
+
+      res.status(201).json({ attendee: created.attendee });
+    } catch (error) {
+      console.error("add event attendee failed", error);
+      res.status(500).json({ error: "Could not add event attendee" });
+    }
+  }
+
+  async function checkInEventAttendee(req: Request, res: Response) {
+    const { eventId, attendeeId } = req.params;
+    if (typeof eventId !== "string" || !isUuid(eventId)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+    if (typeof attendeeId !== "string" || !isUuid(attendeeId)) {
+      res.status(400).json({ error: "Attendee ID must be a valid UUID" });
+      return;
+    }
+
+    try {
+      const result = await checkInAttendee(
+        db,
+        getHost(res).id,
+        eventId,
+        attendeeId,
+      );
+      if (result.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (result.kind === "attendee_not_found") {
+        res.status(404).json({ error: "Attendee not found" });
+        return;
+      }
+
+      res.status(200).json({ attendee: result.attendee });
+    } catch (error) {
+      console.error("check in event attendee failed", error);
+      res.status(500).json({ error: "Could not check in event attendee" });
     }
   }
 
@@ -168,5 +304,13 @@ export function createEventsController(db: Db) {
     }
   }
 
-  return { getEventDetails, getEventAttendees, create, remove };
+  return {
+    getEventDetails,
+    getEventAttendees,
+    searchAttendeeNames,
+    addEventAttendee,
+    checkInEventAttendee,
+    create,
+    remove,
+  };
 }

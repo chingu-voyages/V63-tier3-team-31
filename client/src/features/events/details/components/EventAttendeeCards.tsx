@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import type { EventAttendee } from "../types";
+import AttendeeCheckInControl from "./AttendeeCheckInControl";
 
 function formatAttendeeDate(value: string) {
   return new Intl.DateTimeFormat("en-US", {
@@ -15,6 +16,8 @@ interface EventAttendeeCardsProps {
   visibleCount: number;
   isLoadingMore: boolean;
   onLoadMore: () => void;
+  checkingInAttendeeId: string | null;
+  onCheckIn: (attendeeId: string) => void;
 }
 
 export default function EventAttendeeCards({
@@ -23,6 +26,8 @@ export default function EventAttendeeCards({
   visibleCount,
   isLoadingMore,
   onLoadMore,
+  checkingInAttendeeId,
+  onCheckIn,
 }: EventAttendeeCardsProps) {
   return (
     <div className="space-y-2 md:hidden">
@@ -31,10 +36,16 @@ export default function EventAttendeeCards({
           key={attendee.id}
           className="rounded-xl border border-border bg-card p-3.5 shadow-sm"
         >
-          <p className="text-sm font-semibold text-foreground">
+          <p
+            title={attendee.name}
+            className="truncate text-sm font-semibold text-foreground"
+          >
             {attendee.name}
           </p>
-          <p className="mt-0.5 break-all text-xs text-muted-foreground">
+          <p
+            title={attendee.email ?? undefined}
+            className="mt-0.5 truncate text-xs text-muted-foreground"
+          >
             {attendee.email || "No email provided"}
           </p>
           <dl className="mt-3 grid grid-cols-2 gap-3">
@@ -54,7 +65,37 @@ export default function EventAttendeeCards({
                 {formatAttendeeDate(attendee.registeredAt)}
               </dd>
             </div>
+            <div>
+              <dt className="text-[11px] text-muted-foreground">
+                Promotional source
+              </dt>
+              <dd className="mt-0.5 text-xs font-medium text-foreground">
+                {attendee.promotionalSource || "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-muted-foreground">
+                Check-in status
+              </dt>
+              <dd
+                className={`mt-0.5 text-xs font-medium ${
+                  attendee.checkedIn
+                    ? "text-emerald-700"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {attendee.checkedIn ? "Checked in" : "Not checked in"}
+              </dd>
+            </div>
           </dl>
+          <div className="mt-3">
+            <AttendeeCheckInControl
+              attendeeName={attendee.name}
+              checkedIn={attendee.checkedIn}
+              isPending={checkingInAttendeeId === attendee.id}
+              onCheckIn={() => onCheckIn(attendee.id)}
+            />
+          </div>
         </article>
       ))}
       <p className="py-1 text-center text-xs text-muted-foreground">

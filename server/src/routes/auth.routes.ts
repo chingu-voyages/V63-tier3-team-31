@@ -8,6 +8,8 @@ export function createAuthRouter(db: Db, options: AuthOptions) {
   const auth = createAuthController(db, options);
 
   router.post("/guest-login", auth.guestLogin);
+  router.post("/register", auth.register);
+  router.post("/login", auth.login);
   router.get("/me", auth.getMe);
   router.delete("/me", auth.signOut);
 

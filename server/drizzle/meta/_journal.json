@@ -15,6 +15,13 @@
       "when": 1796246621272,
       "tag": "0001_add_event_registration_link_and_image",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796742717569,
+      "tag": "0002_add_user_password_hash",
+      "breakpoints": true
     }
   ]
 }

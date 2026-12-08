@@ -18,6 +18,9 @@ export const users = pgTable("users", {
 
   email: varchar("email", { length: 255 }).unique(),
 
+  /** scrypt hash of a Registered Host's password. Null for Guests. */
+  passwordHash: varchar("password_hash", { length: 255 }),
+
   accountType: accountTypeEnum("account_type")
     .notNull()
     .default("guest"),

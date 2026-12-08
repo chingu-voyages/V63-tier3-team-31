@@ -20,6 +20,16 @@ export function createEventAttendee(
   );
 }
 
+export function checkInEventAttendee(
+  eventId: string,
+  attendeeId: string,
+): Promise<{ attendee: EventAttendee }> {
+  return apiFetch<{ attendee: EventAttendee }>(
+    `/api/events/${encodeURIComponent(eventId)}/attendees/${encodeURIComponent(attendeeId)}/check-in`,
+    { method: "POST" },
+  );
+}
+
 export function deleteEvent(id: string): Promise<void> {
   return apiFetch<void>(`/api/events/${encodeURIComponent(id)}`, {
     method: "DELETE",

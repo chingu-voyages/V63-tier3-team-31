@@ -140,6 +140,68 @@ export async function createAttendee(
   }
 }
 
+export type CheckInAttendeeResult =
+  | { kind: "event_not_found" }
+  | { kind: "attendee_not_found" }
+  | {
+      kind: "checked_in" | "already_checked_in";
+      attendee: typeof attendees.$inferSelect;
+    };
+
+export async function checkInAttendee(
+  db: Db,
+  userId: string,
+  eventId: string,
+  attendeeId: string,
+): Promise<CheckInAttendeeResult> {
+  return db.transaction(async (tx) => {
+    const [event] = await tx
+      .select({ id: events.id, name: events.name })
+      .from(events)
+      .where(and(eq(events.id, eventId), eq(events.userId, userId)))
+      .limit(1);
+
+    if (!event) return { kind: "event_not_found" };
+
+    const [attendee] = await tx
+      .update(attendees)
+      .set({ checkedIn: true, checkedInAt: new Date() })
+      .where(
+        and(
+          eq(attendees.id, attendeeId),
+          eq(attendees.eventId, eventId),
+          eq(attendees.checkedIn, false),
+        ),
+      )
+      .returning();
+
+    if (attendee) {
+      await tx.insert(activityLogs).values({
+        userId,
+        eventId,
+        attendeeId,
+        actionType: "attendee_checked_in",
+        message: `${attendee.name} checked in to ${event.name}.`,
+      });
+      return { kind: "checked_in", attendee };
+    }
+
+    const [existingAttendee] = await tx
+      .select()
+      .from(attendees)
+      .where(
+        and(
+          eq(attendees.id, attendeeId),
+          eq(attendees.eventId, eventId),
+        ),
+      )
+      .limit(1);
+
+    if (!existingAttendee) return { kind: "attendee_not_found" };
+    return { kind: "already_checked_in", attendee: existingAttendee };
+  });
+}
+
 /** Creates a Host's Event and records it in their recent activity, in one transaction. */
 export async function createEvent(db: Db, userId: string, input: NewEventInput) {
   return db.transaction(async (tx) => {

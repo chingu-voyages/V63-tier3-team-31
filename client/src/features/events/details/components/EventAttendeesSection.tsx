@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { showApiError, showMessage } from "@/lib/showMessage";
 import type { EventAttendeesResponse } from "../types";
+import { useCheckInAttendee } from "../hooks/useCheckInAttendee";
 import { useEventAttendees } from "../hooks/useEventDetailsQueries";
 import AddAttendeeDialog from "./AddAttendeeDialog";
 import EventAttendeeCards from "./EventAttendeeCards";
@@ -24,6 +26,7 @@ export default function EventAttendeesSection({
   const queryClient = useQueryClient();
   const addAttendeeButtonRef = useRef<HTMLButtonElement>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const checkInMutation = useCheckInAttendee(userId, eventId);
   const [queryPage, setQueryPage] = useState(1);
   const [desktopPage, setDesktopPage] = useState(1);
   const [mobileVisibleCount, setMobileVisibleCount] = useState(mobilePageStep);
@@ -88,6 +91,19 @@ export default function EventAttendeesSection({
     requestAnimationFrame(() => addAttendeeButtonRef.current?.focus());
   }
 
+  async function checkIn(attendeeId: string) {
+    try {
+      await checkInMutation.mutateAsync(attendeeId);
+      showMessage(
+        "success",
+        "Attendee checked in",
+        "attendee-check-in-success",
+      );
+    } catch (error) {
+      showApiError(error, "attendee-check-in-error");
+    }
+  }
+
   return (
     <section aria-labelledby="attendees-heading" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -140,6 +156,12 @@ export default function EventAttendeesSection({
               totalPages={totalPages}
               isLoadingPage={attendeesQuery.isFetching}
               onPageChange={goToPage}
+              checkingInAttendeeId={
+                checkInMutation.isPending
+                  ? checkInMutation.variables ?? null
+                  : null
+              }
+              onCheckIn={(attendeeId) => void checkIn(attendeeId)}
             />
           ) : (
             <div className="hidden md:block">
@@ -152,6 +174,12 @@ export default function EventAttendeesSection({
             visibleCount={mobileVisibleCount}
             isLoadingMore={attendeesQuery.isFetching}
             onLoadMore={loadMore}
+            checkingInAttendeeId={
+              checkInMutation.isPending
+                ? checkInMutation.variables ?? null
+                : null
+            }
+            onCheckIn={(attendeeId) => void checkIn(attendeeId)}
           />
         </>
       )}

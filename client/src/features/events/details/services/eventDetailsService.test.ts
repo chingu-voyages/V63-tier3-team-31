@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import { apiFetch } from "@/lib/apiFetch";
 import {
+  checkInEventAttendee,
   createEventAttendee,
   deleteEvent,
   getEventAttendees,
@@ -49,6 +50,17 @@ describe("eventDetailsService", () => {
           promotionalSource: "Referral",
         }),
       },
+    );
+  });
+
+  it("requests check-in for an attendee using encoded ids", async () => {
+    mockedApiFetch.mockResolvedValue({ attendee: {} });
+
+    await checkInEventAttendee("event/1", "attendee/1");
+
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      "/api/events/event%2F1/attendees/attendee%2F1/check-in",
+      { method: "POST" },
     );
   });
 

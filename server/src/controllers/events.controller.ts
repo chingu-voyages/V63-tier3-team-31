@@ -3,6 +3,7 @@ import type { Db } from "../db/types.js";
 import { calculateEventStatus } from "../utils/eventStatus.js";
 import { getHost } from "../middlewares/requireAuth.js";
 import {
+  checkInAttendee,
   createAttendee,
   createEvent,
   deleteEvent,
@@ -162,6 +163,40 @@ export function createEventsController(db: Db) {
     }
   }
 
+  async function checkInEventAttendee(req: Request, res: Response) {
+    const { eventId, attendeeId } = req.params;
+    if (typeof eventId !== "string" || !isUuid(eventId)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+    if (typeof attendeeId !== "string" || !isUuid(attendeeId)) {
+      res.status(400).json({ error: "Attendee ID must be a valid UUID" });
+      return;
+    }
+
+    try {
+      const result = await checkInAttendee(
+        db,
+        getHost(res).id,
+        eventId,
+        attendeeId,
+      );
+      if (result.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (result.kind === "attendee_not_found") {
+        res.status(404).json({ error: "Attendee not found" });
+        return;
+      }
+
+      res.status(200).json({ attendee: result.attendee });
+    } catch (error) {
+      console.error("check in event attendee failed", error);
+      res.status(500).json({ error: "Could not check in event attendee" });
+    }
+  }
+
   const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   /**
@@ -212,5 +247,12 @@ export function createEventsController(db: Db) {
     }
   }
 
-  return { getEventDetails, getEventAttendees, addEventAttendee, create, remove };
+  return {
+    getEventDetails,
+    getEventAttendees,
+    addEventAttendee,
+    checkInEventAttendee,
+    create,
+    remove,
+  };
 }

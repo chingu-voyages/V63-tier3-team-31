@@ -54,6 +54,7 @@ type RenderOptions = {
 const defaultUser: User = {
   id: "user-1",
   name: "Ada Lovelace",
+  email: "anna@example.com",
   accountType: "registered",
 };
 

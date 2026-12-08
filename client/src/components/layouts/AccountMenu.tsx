@@ -1,7 +1,8 @@
 
 import { useEffect, useRef, useState } from "react";
-import { UserRoundPlus, UserRound, ChevronDown } from "lucide-react";
+import { UserRoundPlus, UserRound, ChevronDown, LogIn } from "lucide-react";
 import { useSignUpModal } from "@/features/auth/context/SignUpModalContext";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 type AccountMenuProps = {
     variant: "sidebar" | "mobile";
@@ -11,7 +12,9 @@ export default function AccountMenu({ variant }: AccountMenuProps) {
     const [isOpen, setIsOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
-    const { openSignUp } = useSignUpModal();
+    const { openSignUp, openLogin } = useSignUpModal();
+    const { user } = useAuth();
+    const isGuest = user?.accountType !== "registered";
     const isMobile = variant === "mobile";
 
     useEffect(() => {
@@ -48,7 +51,12 @@ export default function AccountMenu({ variant }: AccountMenuProps) {
         openSignUp();
     }
 
-    const menuContent = (
+    function handleLogin() {
+        setIsOpen(false);
+        openLogin();
+    }
+
+    const menuContent = isGuest ? (
         <>
             <button
                 type="button"
@@ -58,7 +66,20 @@ export default function AccountMenu({ variant }: AccountMenuProps) {
                 <UserRoundPlus className="size-5 shrink-0" />
                 <span>Sign up</span>
             </button>
+            <button
+                type="button"
+                onClick={handleLogin}
+                className="flex w-full items-center gap-3 px-4 py-4 text-left text-sm font-medium text-slate-700 hover:bg-muted/50"
+            >
+                <LogIn className="size-5 shrink-0" />
+                <span>Log in</span>
+            </button>
         </>
+    ) : (
+        <div className="px-4 py-4 text-left text-sm">
+            <p className="font-medium text-slate-800">{user?.name || "Signed in"}</p>
+            <p className="mt-0.5 truncate text-slate-500">{user?.email}</p>
+        </div>
     );
 
     return (

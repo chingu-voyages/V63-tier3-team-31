@@ -11,14 +11,21 @@ import type { AuthStatus, User } from "../types";
 import {
   getCurrentUser,
   loginAsGuest,
+  loginUser,
   logoutUser,
+  registerUser,
+  type Credentials,
+  type SignUpInput,
 } from "../services/authService";
 import { ApiError } from "@/lib/ApiError";
+import { queryClient } from "@/lib/queryClient";
 
 type AuthContextType = {
   user: User | null;
   status: AuthStatus;
   loginGuest: () => Promise<void>;
+  signUp: (input: SignUpInput) => Promise<void>;
+  login: (input: Credentials) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 };
@@ -65,9 +72,22 @@ export function AuthProvider({
     setStatus("authenticated");
   }
 
+  /** Signing in can bring a Guest's data into an account, so cached queries are refetched. */
+  async function signIn(request: Promise<User>) {
+    const signedIn = await request;
+
+    await queryClient.invalidateQueries();
+    setUser(signedIn);
+    setStatus("authenticated");
+  }
+
+  const signUp = (input: SignUpInput) => signIn(registerUser(input));
+  const login = (input: Credentials) => signIn(loginUser(input));
+
   async function logout() {
     await logoutUser();
 
+    queryClient.clear();
     setUser(null);
     setStatus("unauthenticated");
   }
@@ -78,6 +98,8 @@ export function AuthProvider({
         user,
         status,
         loginGuest,
+        signUp,
+        login,
         logout,
         refreshUser,
       }}

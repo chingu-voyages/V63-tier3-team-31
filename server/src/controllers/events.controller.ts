@@ -3,11 +3,16 @@ import type { Db } from "../db/types.js";
 import { calculateEventStatus } from "../utils/eventStatus.js";
 import { getHost } from "../middlewares/requireAuth.js";
 import {
+  createAttendee,
   createEvent,
   deleteEvent,
   loadEventAttendees,
   loadEventDetails,
 } from "../services/event.service.js";
+import {
+  DUPLICATE_ATTENDEE,
+  validateCreateAttendee,
+} from "../validators/createAttendee.validator.js";
 import { validateCreateEvent } from "../validators/createEvent.validator.js";
 
 function isUuid(value: string) {
@@ -118,6 +123,45 @@ export function createEventsController(db: Db) {
     }
   }
 
+  async function addEventAttendee(req: Request, res: Response) {
+    const { eventId } = req.params;
+    if (typeof eventId !== "string" || !isUuid(eventId)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+
+    const result = validateCreateAttendee(req.body);
+    if (!result.ok) {
+      res.status(400).json({
+        error: "Please check the highlighted fields",
+        fields: result.errors,
+      });
+      return;
+    }
+
+    try {
+      const created = await createAttendee(
+        db,
+        getHost(res).id,
+        eventId,
+        result.value,
+      );
+      if (created.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (created.kind === "duplicate") {
+        res.status(409).json({ error: DUPLICATE_ATTENDEE });
+        return;
+      }
+
+      res.status(201).json({ attendee: created.attendee });
+    } catch (error) {
+      console.error("add event attendee failed", error);
+      res.status(500).json({ error: "Could not add event attendee" });
+    }
+  }
+
   const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   /**
@@ -168,5 +212,5 @@ export function createEventsController(db: Db) {
     }
   }
 
-  return { getEventDetails, getEventAttendees, create, remove };
+  return { getEventDetails, getEventAttendees, addEventAttendee, create, remove };
 }

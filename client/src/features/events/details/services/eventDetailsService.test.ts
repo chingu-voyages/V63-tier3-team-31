@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import { apiFetch } from "@/lib/apiFetch";
 import {
+  createEventAttendee,
   deleteEvent,
   getEventAttendees,
   getEventById,
@@ -25,6 +26,29 @@ describe("eventDetailsService", () => {
 
     expect(mockedApiFetch).toHaveBeenCalledWith(
       "/api/events/event%2Fwith%20spaces",
+    );
+  });
+
+  it("creates an attendee with the supplied registration details", async () => {
+    mockedApiFetch.mockResolvedValue({ attendee: {} });
+
+    await createEventAttendee("event/with spaces", {
+      name: "Alex Guest",
+      email: "alex@example.com",
+      promotionalSource: "Referral",
+    });
+
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      "/api/events/event%2Fwith%20spaces/attendees",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Alex Guest",
+          email: "alex@example.com",
+          promotionalSource: "Referral",
+        }),
+      },
     );
   });
 

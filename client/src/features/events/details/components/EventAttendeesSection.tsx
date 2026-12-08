@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { EventAttendeesResponse } from "../types";
 import { useEventAttendees } from "../hooks/useEventDetailsQueries";
+import AddAttendeeDialog from "./AddAttendeeDialog";
 import EventAttendeeCards from "./EventAttendeeCards";
 import EventAttendeeTable from "./EventAttendeeTable";
 import EventAttendeesEmptyState from "./EventAttendeesEmptyState";
@@ -21,6 +22,8 @@ export default function EventAttendeesSection({
   registeredAttendeeCount,
 }: EventAttendeesSectionProps) {
   const queryClient = useQueryClient();
+  const addAttendeeButtonRef = useRef<HTMLButtonElement>(null);
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [queryPage, setQueryPage] = useState(1);
   const [desktopPage, setDesktopPage] = useState(1);
   const [mobileVisibleCount, setMobileVisibleCount] = useState(mobilePageStep);
@@ -80,18 +83,33 @@ export default function EventAttendeesSection({
     }
   }
 
+  function closeAddDialog() {
+    setIsAddDialogOpen(false);
+    requestAnimationFrame(() => addAttendeeButtonRef.current?.focus());
+  }
+
   return (
     <section aria-labelledby="attendees-heading" className="space-y-3">
-      <div className="flex items-center gap-2">
-        <h2
-          id="attendees-heading"
-          className="text-lg font-bold text-foreground sm:text-xl"
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h2
+            id="attendees-heading"
+            className="text-lg font-bold text-foreground sm:text-xl"
+          >
+            Attendees
+          </h2>
+          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+            {pagination?.totalItems ?? registeredAttendeeCount}
+          </span>
+        </div>
+        <button
+          ref={addAttendeeButtonRef}
+          type="button"
+          onClick={() => setIsAddDialogOpen(true)}
+          className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          Attendees
-        </h2>
-        <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-          {pagination?.totalItems ?? registeredAttendeeCount}
-        </span>
+          Add Attendee
+        </button>
       </div>
 
       {attendeesQuery.isError ? (
@@ -136,6 +154,14 @@ export default function EventAttendeesSection({
             onLoadMore={loadMore}
           />
         </>
+      )}
+
+      {isAddDialogOpen && (
+        <AddAttendeeDialog
+          userId={userId}
+          eventId={eventId}
+          onClose={closeAddDialog}
+        />
       )}
     </section>
   );

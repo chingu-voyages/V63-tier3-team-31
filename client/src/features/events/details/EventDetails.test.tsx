@@ -90,6 +90,7 @@ const attendees: EventAttendee[] = Array.from({ length: 6 }, (_, index) => ({
   eventId: event.id,
   name: `Attendee ${index + 1}`,
   email: `attendee${index + 1}@example.com`,
+  promotionalSource: null,
   registrationId: `REG-${index + 1}`,
   registeredAt: `2026-12-0${index + 1}T10:00:00.000Z`,
   checkedIn: false,
@@ -229,6 +230,23 @@ describe("EventDetails", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText("When someone registers, they’ll appear here."),
+    ).toBeInTheDocument();
+  });
+
+  it("opens an accessible add-attendee form from the attendee section", () => {
+    renderDetails(successQuery(event));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add Attendee" }));
+
+    expect(
+      screen.getByRole("dialog", { name: "Add Attendee" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Name/ })).toBeRequired();
+    expect(
+      screen.getByRole("textbox", { name: /Email address/ }),
+    ).toBeRequired();
+    expect(
+      screen.getByRole("option", { name: "Select a source (optional)" }),
     ).toBeInTheDocument();
   });
 

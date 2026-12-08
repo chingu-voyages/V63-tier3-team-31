@@ -1,8 +1,10 @@
 import react from '@vitejs/plugin-react'
-import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from 'vitest/config'
 import tailwindcss from '@tailwindcss/vite'
 import { loadEnv } from 'vite';
+
+const srcDir = fileURLToPath(new URL("./src", import.meta.url));
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -23,9 +25,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     resolve: {
-      alias: {
-        "@": path.resolve(import.meta.dirname, "./src")
-      }
+      alias: [{ find: "@", replacement: srcDir }]
     },
 
     test: {

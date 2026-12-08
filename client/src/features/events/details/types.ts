@@ -3,6 +3,16 @@ import type {
   PaginationMeta,
 } from "@/features/dashboard/types";
 
+export const ATTENDEE_PROMOTIONAL_SOURCES = [
+  "Email",
+  "Referral",
+  "Website",
+  "Social Media",
+] as const;
+
+export type AttendeePromotionalSource =
+  (typeof ATTENDEE_PROMOTIONAL_SOURCES)[number];
+
 export interface EventDetailsResponse extends EventResponse {
   registeredAttendeeCount: number;
   confirmedCheckInCount: number;
@@ -14,10 +24,22 @@ export interface EventAttendee {
   eventId: string;
   name: string;
   email: string | null;
+  promotionalSource: AttendeePromotionalSource | null;
   registrationId: string;
   registeredAt: string;
   checkedIn: boolean;
   checkedInAt: string | null;
+}
+
+export interface AttendeeSuggestion {
+  id: string;
+  name: string;
+}
+
+export interface CreateAttendeeInput {
+  name: string;
+  email: string;
+  promotionalSource: AttendeePromotionalSource | null;
 }
 
 export interface EventAttendeesResponse {

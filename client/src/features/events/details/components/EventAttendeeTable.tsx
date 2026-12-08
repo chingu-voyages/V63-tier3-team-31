@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { EventAttendee } from "../types";
+import AttendeeCheckInControl from "./AttendeeCheckInControl";
 
 const pageSize = 6;
 
@@ -29,6 +30,8 @@ interface EventAttendeeTableProps {
   totalPages: number;
   isLoadingPage: boolean;
   onPageChange: (page: number) => void;
+  checkingInAttendeeId: string | null;
+  onCheckIn: (attendeeId: string) => void;
 }
 
 export default function EventAttendeeTable({
@@ -38,39 +41,94 @@ export default function EventAttendeeTable({
   totalPages,
   isLoadingPage,
   onPageChange,
+  checkingInAttendeeId,
+  onCheckIn,
 }: EventAttendeeTableProps) {
   return (
     <div className="hidden overflow-hidden rounded-xl border border-border bg-card md:block">
-      <div className="grid grid-cols-[1.4fr_1.4fr_auto_auto] gap-4 bg-muted px-5 py-3 text-xs font-medium text-muted-foreground">
-        <span>Name</span>
-        <span>Email</span>
-        <span>Registration ID</span>
-        <span>Registration date</span>
-      </div>
       {isLoadingPage ? (
-        <div className="animate-pulse space-y-3 p-5">
-          {Array.from({ length: 6 }, (_, index) => (
-            <div key={index} className="h-5 rounded bg-muted" />
-          ))}
+        <div className="overflow-x-auto">
+          <div className="min-w-[1050px] animate-pulse space-y-3 p-5">
+            {Array.from({ length: 6 }, (_, index) => (
+              <div key={index} className="h-5 rounded bg-muted" />
+            ))}
+          </div>
         </div>
       ) : (
-        attendees.map((attendee) => (
-          <div
-            key={attendee.id}
-            className="grid grid-cols-[1.4fr_1.4fr_auto_auto] items-center gap-4 border-t border-border px-5 py-3.5 text-sm"
-          >
-            <span className="font-medium text-foreground">{attendee.name}</span>
-            <span className="min-w-0 truncate text-muted-foreground">
-              {attendee.email || "—"}
-            </span>
-            <span className="text-muted-foreground">
-              {attendee.registrationId}
-            </span>
-            <span className="whitespace-nowrap text-muted-foreground">
-              {formatAttendeeDate(attendee.registeredAt)}
-            </span>
-          </div>
-        ))
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1050px] table-fixed text-left text-sm">
+            <colgroup>
+              <col className="w-[15%]" />
+              <col className="w-[19%]" />
+              <col className="w-[15%]" />
+              <col className="w-[12%]" />
+              <col className="w-[13%]" />
+              <col className="w-[12%]" />
+              <col className="w-[14%]" />
+            </colgroup>
+            <thead className="bg-muted text-xs font-medium text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-4 py-3">Name</th>
+                <th scope="col" className="px-4 py-3">Email</th>
+                <th scope="col" className="px-4 py-3">Registration ID</th>
+                <th scope="col" className="px-4 py-3">Promotional source</th>
+                <th scope="col" className="px-4 py-3">Registration date</th>
+                <th scope="col" className="px-4 py-3">Check-in status</th>
+                <th scope="col" className="px-4 py-3">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {attendees.map((attendee) => (
+                <tr key={attendee.id} className="border-t border-border">
+                  <td className="px-4 py-3.5">
+                    <span
+                      title={attendee.name}
+                      className="block truncate font-medium text-foreground"
+                    >
+                      {attendee.name}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span
+                      title={attendee.email ?? undefined}
+                      className="block truncate text-muted-foreground"
+                    >
+                      {attendee.email || "—"}
+                    </span>
+                  </td>
+                  <td className="truncate px-4 py-3.5 text-muted-foreground">
+                    {attendee.registrationId}
+                  </td>
+                  <td className="px-4 py-3.5 text-muted-foreground">
+                    {attendee.promotionalSource || "—"}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3.5 text-muted-foreground">
+                    {formatAttendeeDate(attendee.registeredAt)}
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span
+                      className={
+                        attendee.checkedIn
+                          ? "font-medium text-emerald-700"
+                          : "text-muted-foreground"
+                      }
+                    >
+                      {attendee.checkedIn ? "Checked in" : "Not checked in"}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <AttendeeCheckInControl
+                      attendeeName={attendee.name}
+                      checkedIn={attendee.checkedIn}
+                      isPending={checkingInAttendeeId === attendee.id}
+                      onCheckIn={() => onCheckIn(attendee.id)}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3">
         <p className="text-xs text-muted-foreground">

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test as base } from "@playwright/test";
 
 type EventType = "physical" | "virtual";
@@ -41,6 +42,29 @@ export type CreateEventOverrides = Partial<Omit<CreateEventBody, "startAt" | "en
   endAt?: string | Date;
 };
 
+export type E2EAttendee = {
+  id: string;
+  eventId: string;
+  name: string;
+  email: string | null;
+  promotionalSource: "Email" | "Referral" | "Website" | "Social Media" | null;
+  registrationId: string;
+  registeredAt: string;
+  checkedIn: boolean;
+  checkedInAt: string | null;
+};
+
+type CreateAttendeeBody = {
+  name: string;
+  email: string;
+  promotionalSource: E2EAttendee["promotionalSource"];
+};
+
+type CreateAttendee = (
+  eventId: string,
+  overrides?: Partial<CreateAttendeeBody>,
+) => Promise<E2EAttendee>;
+
 type E2EUser = {
   id: string;
   accountType: "guest" | "registered";
@@ -54,6 +78,7 @@ type TestFixtures = {
   cleanup: (action: CleanupAction) => void;
   authenticatedUser: E2EUser;
   createEvent: CreateEvent;
+  createAttendee: CreateAttendee;
 };
 
 function isE2EUser(value: unknown): value is E2EUser {
@@ -79,6 +104,35 @@ function isE2EEvent(value: unknown): value is E2EEvent {
     typeof value.id === "string" &&
     "userId" in value &&
     typeof value.userId === "string"
+  );
+}
+
+function isE2EAttendee(value: unknown): value is E2EAttendee {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "eventId" in value &&
+    typeof value.eventId === "string" &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "email" in value &&
+    (typeof value.email === "string" || value.email === null) &&
+    "promotionalSource" in value &&
+    (value.promotionalSource === null ||
+      value.promotionalSource === "Email" ||
+      value.promotionalSource === "Referral" ||
+      value.promotionalSource === "Website" ||
+      value.promotionalSource === "Social Media") &&
+    "registrationId" in value &&
+    typeof value.registrationId === "string" &&
+    "registeredAt" in value &&
+    typeof value.registeredAt === "string" &&
+    "checkedIn" in value &&
+    typeof value.checkedIn === "boolean" &&
+    "checkedInAt" in value &&
+    (typeof value.checkedInAt === "string" || value.checkedInAt === null)
   );
 }
 
@@ -197,6 +251,47 @@ export const test = base.extend<TestFixtures>({
       }
 
       return payload.event;
+    });
+  },
+  createAttendee: async ({ context, baseURL }, use) => {
+    if (!baseURL) {
+      throw new Error("Playwright baseURL must be configured");
+    }
+
+    await use(async (eventId, overrides = {}) => {
+      const body: CreateAttendeeBody = {
+        name: `E2E Attendee ${randomUUID()}`,
+        email: `attendee-${randomUUID()}@example.com`,
+        promotionalSource: null,
+        ...overrides,
+      };
+      const apiURL = new URL(
+        `/api/events/${encodeURIComponent(eventId)}/attendees`,
+        baseURL,
+      ).toString();
+      const response = await context.request.post(apiURL, { data: body });
+      const payload: unknown = await response.json().catch(() => null);
+
+      if (!response.ok()) {
+        throw new Error(
+          `Could not create a test attendee (${response.status()}): ${JSON.stringify(payload)}`,
+        );
+      }
+
+      if (
+        typeof payload !== "object" ||
+        payload === null ||
+        !("attendee" in payload) ||
+        !isE2EAttendee(payload.attendee)
+      ) {
+        throw new Error("Create attendee returned an invalid attendee");
+      }
+
+      if (payload.attendee.eventId !== eventId) {
+        throw new Error("Created attendee does not belong to the requested event");
+      }
+
+      return payload.attendee;
     });
   },
 });

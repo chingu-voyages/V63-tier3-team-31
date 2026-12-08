@@ -1,7 +1,14 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { EventAttendeesResponse } from "../types";
+import { showApiError, showMessage } from "@/lib/showMessage";
+import type {
+  AttendeeSuggestion,
+  EventAttendeesResponse,
+} from "../types";
+import { useCheckInAttendee } from "../hooks/useCheckInAttendee";
 import { useEventAttendees } from "../hooks/useEventDetailsQueries";
+import AddAttendeeDialog from "./AddAttendeeDialog";
+import EventAttendeeSearch from "./EventAttendeeSearch";
 import EventAttendeeCards from "./EventAttendeeCards";
 import EventAttendeeTable from "./EventAttendeeTable";
 import EventAttendeesEmptyState from "./EventAttendeesEmptyState";
@@ -21,10 +28,21 @@ export default function EventAttendeesSection({
   registeredAttendeeCount,
 }: EventAttendeesSectionProps) {
   const queryClient = useQueryClient();
+  const addAttendeeButtonRef = useRef<HTMLButtonElement>(null);
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [selectedAttendeeId, setSelectedAttendeeId] = useState<string | null>(
+    null,
+  );
+  const checkInMutation = useCheckInAttendee(userId, eventId);
   const [queryPage, setQueryPage] = useState(1);
   const [desktopPage, setDesktopPage] = useState(1);
   const [mobileVisibleCount, setMobileVisibleCount] = useState(mobilePageStep);
-  const attendeesQuery = useEventAttendees(userId, eventId, queryPage);
+  const attendeesQuery = useEventAttendees(
+    userId,
+    eventId,
+    queryPage,
+    selectedAttendeeId,
+  );
 
   const attendeePages = Array.from(
     { length: Math.max(queryPage, desktopPage) },
@@ -35,6 +53,7 @@ export default function EventAttendeesSection({
         userId,
         eventId,
         index + 1,
+        ...(selectedAttendeeId ? [selectedAttendeeId] : []),
       ]),
   )
     .filter((page): page is EventAttendeesResponse => page !== undefined)
@@ -80,19 +99,60 @@ export default function EventAttendeesSection({
     }
   }
 
+  function closeAddDialog() {
+    setIsAddDialogOpen(false);
+    requestAnimationFrame(() => addAttendeeButtonRef.current?.focus());
+  }
+
+  function handleSearchSelection(attendee: AttendeeSuggestion | null) {
+    setSelectedAttendeeId(attendee?.id ?? null);
+    setQueryPage(1);
+    setDesktopPage(1);
+    setMobileVisibleCount(mobilePageStep);
+  }
+
+  async function checkIn(attendeeId: string) {
+    try {
+      await checkInMutation.mutateAsync(attendeeId);
+      showMessage(
+        "success",
+        "Attendee checked in",
+        "attendee-check-in-success",
+      );
+    } catch (error) {
+      showApiError(error, "attendee-check-in-error");
+    }
+  }
+
   return (
     <section aria-labelledby="attendees-heading" className="space-y-3">
-      <div className="flex items-center gap-2">
-        <h2
-          id="attendees-heading"
-          className="text-lg font-bold text-foreground sm:text-xl"
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h2
+            id="attendees-heading"
+            className="text-lg font-bold text-foreground sm:text-xl"
+          >
+            Attendees
+          </h2>
+          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+            {registeredAttendeeCount}
+          </span>
+        </div>
+        <button
+          ref={addAttendeeButtonRef}
+          type="button"
+          onClick={() => setIsAddDialogOpen(true)}
+          className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
-          Attendees
-        </h2>
-        <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-          {pagination?.totalItems ?? registeredAttendeeCount}
-        </span>
+          Add Attendee
+        </button>
       </div>
+
+      <EventAttendeeSearch
+        userId={userId}
+        eventId={eventId}
+        onSelect={handleSearchSelection}
+      />
 
       {attendeesQuery.isError ? (
         <div
@@ -122,6 +182,12 @@ export default function EventAttendeesSection({
               totalPages={totalPages}
               isLoadingPage={attendeesQuery.isFetching}
               onPageChange={goToPage}
+              checkingInAttendeeId={
+                checkInMutation.isPending
+                  ? checkInMutation.variables ?? null
+                  : null
+              }
+              onCheckIn={(attendeeId) => void checkIn(attendeeId)}
             />
           ) : (
             <div className="hidden md:block">
@@ -134,8 +200,22 @@ export default function EventAttendeesSection({
             visibleCount={mobileVisibleCount}
             isLoadingMore={attendeesQuery.isFetching}
             onLoadMore={loadMore}
+            checkingInAttendeeId={
+              checkInMutation.isPending
+                ? checkInMutation.variables ?? null
+                : null
+            }
+            onCheckIn={(attendeeId) => void checkIn(attendeeId)}
           />
         </>
+      )}
+
+      {isAddDialogOpen && (
+        <AddAttendeeDialog
+          userId={userId}
+          eventId={eventId}
+          onClose={closeAddDialog}
+        />
       )}
     </section>
   );

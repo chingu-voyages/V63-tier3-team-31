@@ -1,10 +1,14 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { showApiError, showMessage } from "@/lib/showMessage";
-import type { EventAttendeesResponse } from "../types";
+import type {
+  AttendeeSuggestion,
+  EventAttendeesResponse,
+} from "../types";
 import { useCheckInAttendee } from "../hooks/useCheckInAttendee";
 import { useEventAttendees } from "../hooks/useEventDetailsQueries";
 import AddAttendeeDialog from "./AddAttendeeDialog";
+import EventAttendeeSearch from "./EventAttendeeSearch";
 import EventAttendeeCards from "./EventAttendeeCards";
 import EventAttendeeTable from "./EventAttendeeTable";
 import EventAttendeesEmptyState from "./EventAttendeesEmptyState";
@@ -26,11 +30,19 @@ export default function EventAttendeesSection({
   const queryClient = useQueryClient();
   const addAttendeeButtonRef = useRef<HTMLButtonElement>(null);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [selectedAttendeeId, setSelectedAttendeeId] = useState<string | null>(
+    null,
+  );
   const checkInMutation = useCheckInAttendee(userId, eventId);
   const [queryPage, setQueryPage] = useState(1);
   const [desktopPage, setDesktopPage] = useState(1);
   const [mobileVisibleCount, setMobileVisibleCount] = useState(mobilePageStep);
-  const attendeesQuery = useEventAttendees(userId, eventId, queryPage);
+  const attendeesQuery = useEventAttendees(
+    userId,
+    eventId,
+    queryPage,
+    selectedAttendeeId,
+  );
 
   const attendeePages = Array.from(
     { length: Math.max(queryPage, desktopPage) },
@@ -41,6 +53,7 @@ export default function EventAttendeesSection({
         userId,
         eventId,
         index + 1,
+        ...(selectedAttendeeId ? [selectedAttendeeId] : []),
       ]),
   )
     .filter((page): page is EventAttendeesResponse => page !== undefined)
@@ -91,6 +104,13 @@ export default function EventAttendeesSection({
     requestAnimationFrame(() => addAttendeeButtonRef.current?.focus());
   }
 
+  function handleSearchSelection(attendee: AttendeeSuggestion | null) {
+    setSelectedAttendeeId(attendee?.id ?? null);
+    setQueryPage(1);
+    setDesktopPage(1);
+    setMobileVisibleCount(mobilePageStep);
+  }
+
   async function checkIn(attendeeId: string) {
     try {
       await checkInMutation.mutateAsync(attendeeId);
@@ -115,7 +135,7 @@ export default function EventAttendeesSection({
             Attendees
           </h2>
           <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-            {pagination?.totalItems ?? registeredAttendeeCount}
+            {registeredAttendeeCount}
           </span>
         </div>
         <button
@@ -127,6 +147,12 @@ export default function EventAttendeesSection({
           Add Attendee
         </button>
       </div>
+
+      <EventAttendeeSearch
+        userId={userId}
+        eventId={eventId}
+        onSelect={handleSearchSelection}
+      />
 
       {attendeesQuery.isError ? (
         <div

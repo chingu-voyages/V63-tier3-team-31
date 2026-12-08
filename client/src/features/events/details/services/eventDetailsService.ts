@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/apiFetch";
 import type {
   CreateAttendeeInput,
+  AttendeeSuggestion,
   EventAttendeesResponse,
   EventAttendee,
   EventDetailsResponse,
@@ -44,13 +45,26 @@ export function getEventAttendees(
   id: string,
   page = 1,
   limit = 6,
+  attendeeId?: string | null,
 ): Promise<EventAttendeesResponse> {
   const query = new URLSearchParams({
     page: String(page),
     limit: String(limit),
   });
+  if (attendeeId) query.set("attendeeId", attendeeId);
 
   return apiFetch<EventAttendeesResponse>(
     `/api/events/${encodeURIComponent(id)}/attendees?${query.toString()}`,
+  );
+}
+
+export function searchEventAttendeeNames(
+  id: string,
+  searchTerm: string,
+): Promise<{ suggestions: AttendeeSuggestion[] }> {
+  const query = new URLSearchParams({ q: searchTerm.trim() });
+
+  return apiFetch<{ suggestions: AttendeeSuggestion[] }>(
+    `/api/events/${encodeURIComponent(id)}/attendees/search?${query.toString()}`,
   );
 }

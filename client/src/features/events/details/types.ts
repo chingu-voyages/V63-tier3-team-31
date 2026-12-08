@@ -31,6 +31,11 @@ export interface EventAttendee {
   checkedInAt: string | null;
 }
 
+export interface AttendeeSuggestion {
+  id: string;
+  name: string;
+}
+
 export interface CreateAttendeeInput {
   name: string;
   email: string;

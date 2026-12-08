@@ -16,6 +16,7 @@ import EventDetails from "./EventDetails";
 const mocks = vi.hoisted(() => ({
   useEventDetails: vi.fn(),
   useEventAttendees: vi.fn(),
+  useAttendeeSuggestions: vi.fn(),
   useAuth: vi.fn(),
   deleteMutateAsync: vi.fn(),
   deleteIsPending: false,
@@ -34,6 +35,10 @@ vi.mock("@/lib/showMessage", () => ({ showMessage: mocks.showMessage }));
 vi.mock("./hooks/useEventDetailsQueries", () => ({
   useEventAttendees: mocks.useEventAttendees,
   useEventDetails: mocks.useEventDetails,
+}));
+
+vi.mock("./hooks/useAttendeeSuggestions", () => ({
+  useAttendeeSuggestions: mocks.useAttendeeSuggestions,
 }));
 
 vi.mock("../../auth/context/AuthContext", () => ({
@@ -136,6 +141,13 @@ function renderDetails(
 ) {
   mocks.useEventDetails.mockReturnValue(query);
   mocks.useEventAttendees.mockReturnValue(attendeesQuery);
+  mocks.useAttendeeSuggestions.mockReturnValue({
+    data: { suggestions: [] },
+    isPending: false,
+    isError: false,
+    isSuccess: false,
+    refetch: vi.fn(),
+  });
   mocks.useAuth.mockReturnValue({ user, refreshUser });
   const queryClient = new QueryClient();
   if (attendeesQuery.data) {
@@ -171,6 +183,7 @@ describe("EventDetails", () => {
       "user-1",
       "event-1",
       1,
+      null,
     );
     expect(
       screen.getByRole("heading", { name: "Community Meetup" }),
@@ -250,6 +263,29 @@ describe("EventDetails", () => {
     ).toBeInTheDocument();
   });
 
+  it("filters the attendee list after selecting a suggested name", async () => {
+    renderDetails(successQuery(event));
+    mocks.useAttendeeSuggestions.mockReturnValue({
+      data: { suggestions: [{ id: "attendee-1", name: "José Alvarez" }] },
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      refetch: vi.fn(),
+    });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Search attendees" }), {
+      target: { value: "jose" },
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "José Alvarez" }));
+
+    expect(mocks.useEventAttendees).toHaveBeenLastCalledWith(
+      "user-1",
+      "event-1",
+      1,
+      "attendee-1",
+    );
+  });
+
   it("shows a retry action when attendees cannot be loaded", () => {
     renderDetails(successQuery(event), vi.fn(), {
       isPending: false,
@@ -302,6 +338,7 @@ describe("EventDetails", () => {
       "user-1",
       "event-1",
       2,
+      null,
     );
   });
 

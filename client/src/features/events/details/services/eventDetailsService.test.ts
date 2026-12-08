@@ -7,6 +7,7 @@ import {
   deleteEvent,
   getEventAttendees,
   getEventById,
+  searchEventAttendeeNames,
 } from "./eventDetailsService";
 
 vi.mock("@/lib/apiFetch", () => ({
@@ -82,6 +83,26 @@ describe("eventDetailsService", () => {
 
     expect(mockedApiFetch).toHaveBeenCalledWith(
       "/api/events/event%2Fwith%20spaces/attendees?page=2&limit=6",
+    );
+  });
+
+  it("requests only the attendee selected from search suggestions", async () => {
+    mockedApiFetch.mockResolvedValue({});
+
+    await getEventAttendees("event-1", 1, 6, "attendee-1");
+
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      "/api/events/event-1/attendees?page=1&limit=6&attendeeId=attendee-1",
+    );
+  });
+
+  it("requests trimmed attendee-name suggestions", async () => {
+    mockedApiFetch.mockResolvedValue({ suggestions: [] });
+
+    await searchEventAttendeeNames("event/1", "  jose  ");
+
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      "/api/events/event%2F1/attendees/search?q=jose",
     );
   });
 });

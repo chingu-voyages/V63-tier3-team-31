@@ -27,12 +27,25 @@ export function useEventAttendees(
   userId: string | null,
   eventId: string | undefined,
   page = 1,
+  attendeeId?: string | null,
 ) {
+  const queryKey = [
+    "events",
+    "attendees",
+    userId,
+    eventId,
+    page,
+    ...(attendeeId ? [attendeeId] : []),
+  ];
+
   return useQuery({
-    queryKey: ["events", "attendees", userId, eventId, page],
+    queryKey,
     queryFn:
       userId && eventId
-        ? () => getEventAttendees(eventId, page)
+        ? () =>
+            attendeeId
+              ? getEventAttendees(eventId, page, 6, attendeeId)
+              : getEventAttendees(eventId, page)
         : skipToken,
     enabled: Boolean(userId && eventId),
     ...eventDetailsQueryOptions,

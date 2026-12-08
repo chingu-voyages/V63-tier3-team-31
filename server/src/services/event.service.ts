@@ -29,12 +29,15 @@ export async function loadEventDetails(db: Db, userId: string, eventId: string) 
   return { event, attendeeCounts };
 }
 
-export async function loadEventAttendees(
+function normalizeAttendeeName(name: string) {
+  return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+export async function searchEventAttendeeNames(
   db: Db,
   userId: string,
   eventId: string,
-  limit: number,
-  offset: number,
+  searchTerm: string,
 ) {
   const [event] = await db
     .select({ id: events.id })
@@ -44,7 +47,38 @@ export async function loadEventAttendees(
 
   if (!event) return null;
 
-  const where = eq(attendees.eventId, eventId);
+  const attendeeNames = await db
+    .select({ id: attendees.id, name: attendees.name })
+    .from(attendees)
+    .where(eq(attendees.eventId, eventId));
+  const normalizedTerm = normalizeAttendeeName(searchTerm);
+
+  return attendeeNames
+    .filter((attendee) =>
+      normalizeAttendeeName(attendee.name).includes(normalizedTerm),
+    )
+    .sort((first, second) => first.name.localeCompare(second.name));
+}
+
+export async function loadEventAttendees(
+  db: Db,
+  userId: string,
+  eventId: string,
+  limit: number,
+  offset: number,
+  attendeeId?: string,
+) {
+  const [event] = await db
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.id, eventId), eq(events.userId, userId)))
+    .limit(1);
+
+  if (!event) return null;
+
+  const where = attendeeId
+    ? and(eq(attendees.eventId, eventId), eq(attendees.id, attendeeId))
+    : eq(attendees.eventId, eventId);
   const [countResult] = await db
     .select({ totalItems: count() })
     .from(attendees)

@@ -7,7 +7,7 @@ import type { Credentials, SignUpInput } from "../services/authService";
 
 export type AuthMode = "signup" | "login";
 
-type FieldErrors = Partial<Record<"name" | "email" | "password", string>>;
+type FieldErrors = Partial<Record<"name" | "email" | "password" | "confirmPassword", string>>;
 
 type AuthModalProps = {
     isOpen: boolean;
@@ -53,6 +53,7 @@ export default function AuthModal({
     const [name, setName] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
@@ -78,6 +79,7 @@ export default function AuthModal({
     /** Switches between sign-up and log-in, keeping the email typed so far. */
     function switchMode() {
         setPassword("");
+        setConfirmPassword("");
         setShowPassword(false);
         setError("");
         setFieldErrors({});
@@ -90,6 +92,10 @@ export default function AuthModal({
         if (!password) errors.password = "Password is required";
         else if (isSignUp && password.length < PASSWORD_MIN_LENGTH) {
             errors.password = `Password must be at least ${PASSWORD_MIN_LENGTH} characters`;
+        }
+        if (isSignUp) {
+            if (!confirmPassword) errors.confirmPassword = "Please confirm your password";
+            else if (confirmPassword !== password) errors.confirmPassword = "Passwords do not match";
         }
         return errors;
     }
@@ -261,6 +267,32 @@ export default function AuthModal({
                             <p id="auth-password-error" className="text-sm text-red-500">{fieldErrors.password}</p>
                         )}
                     </div>
+
+                    {isSignUp && (
+                        <div className="space-y-2">
+                            <label htmlFor="auth-confirm-password" className="block text-left text-sm font-medium text-slate-800">
+                                Confirm password <span className="text-red-500">*</span>
+                            </label>
+                            <input
+                                id="auth-confirm-password"
+                                type={showPassword ? "text" : "password"}
+                                autoComplete="new-password"
+                                placeholder="••••••••"
+                                value={confirmPassword}
+                                onChange={(e) => setConfirmPassword(e.target.value)}
+                                onPaste={(e) => e.preventDefault()}
+                                required
+                                aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                                aria-describedby={fieldErrors.confirmPassword ? "auth-confirm-password-error" : undefined}
+                                className={inputClass}
+                            />
+                            {fieldErrors.confirmPassword && (
+                                <p id="auth-confirm-password-error" className="text-sm text-red-500">
+                                    {fieldErrors.confirmPassword}
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     {error && (
                         <p role="alert" className="text-sm text-red-500">{error}</p>

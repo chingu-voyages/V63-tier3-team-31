@@ -51,6 +51,7 @@ describe("AuthModal", () => {
     fill(/^name/i, " Anna ");
     fill(/^email/i, " anna@example.com ");
     fill(/^password/i, "long enough");
+    fill(/^confirm password/i, "long enough");
     fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
 
     await waitFor(() =>
@@ -84,9 +85,28 @@ describe("AuthModal", () => {
 
     fill(/^email/i, "anna@example.com");
     fill(/^password/i, "long enough");
+    fill(/^confirm password/i, "long enough");
     fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
 
     expect(await screen.findByText(/Log in instead/)).toBeInTheDocument();
+  });
+
+  it("blocks sign-up when the two passwords differ", () => {
+    renderModal("signup");
+
+    fill(/^email/i, "anna@example.com");
+    fill(/^password/i, "long enough");
+    fill(/^confirm password/i, "long enuogh");
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+
+    expect(screen.getByText("Passwords do not match")).toBeInTheDocument();
+    expect(mocks.onSignUp).not.toHaveBeenCalled();
+  });
+
+  it("asks for the password confirmation only when signing up", () => {
+    renderModal("login");
+
+    expect(screen.queryByLabelText(/^confirm password/i)).not.toBeInTheDocument();
   });
 
   it("logs in and shows the server's message on bad credentials", async () => {

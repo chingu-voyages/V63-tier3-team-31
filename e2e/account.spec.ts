@@ -29,11 +29,13 @@ function authDialog(page: Page) {
   return page.getByRole("dialog");
 }
 
-async function fillAuthForm(page: Page, fields: { name?: string; email: string; password: string }) {
+async function fillAuthForm(page: Page, fields: { name?: string; email: string; password: string; confirmPassword?: string }) {
   const dialog = authDialog(page);
   if (fields.name !== undefined) await dialog.getByLabel("Name").fill(fields.name);
   await dialog.getByLabel(/^Email/).fill(fields.email);
   await dialog.getByLabel(/^Password/).fill(fields.password);
+  const confirm = dialog.getByLabel(/^Confirm password/);
+  if (await confirm.count()) await confirm.fill(fields.confirmPassword ?? fields.password);
 }
 
 test.describe("sign up", () => {
@@ -70,6 +72,21 @@ test.describe("sign up", () => {
     await expect(
       authDialog(page).getByText("Password must be at least 8 characters"),
     ).toBeVisible();
+    expect((await me(page.request)).status).toBe(401);
+  });
+
+  test("refuses to sign up when the confirmation does not match", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Get Started" }).first().click();
+
+    await fillAuthForm(page, {
+      email: uniqueEmail("typo"),
+      password: PASSWORD,
+      confirmPassword: "correct horse batery",
+    });
+    await authDialog(page).getByRole("button", { name: "Sign up" }).click();
+
+    await expect(authDialog(page).getByText("Passwords do not match")).toBeVisible();
     expect((await me(page.request)).status).toBe(401);
   });
 

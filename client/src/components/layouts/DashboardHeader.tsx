@@ -8,6 +8,8 @@ import { useState } from "react";
 export default function DashboardHeader() {
   const { user } = useAuth();
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const isGuest = user?.accountType === "guest";
+  const logoutLabel = isGuest ? "Log out as Guest" : "Log out";
 
   return (
     <header className="flex h-18 w-full shrink-0 items-center justify-between border-b border-border bg-white px-5 md:justify-end md:px-8">
@@ -19,8 +21,8 @@ export default function DashboardHeader() {
         <button
           onClick={() => setIsLogoutModalOpen(true)}
           type="button"
-          aria-label="Log out as Guest"
-          title="Log out as Guest"
+          aria-label={logoutLabel}
+          title={logoutLabel}
           className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-white text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600"
         >
           <LogOut className="size-5" strokeWidth={1.8} />
@@ -29,6 +31,7 @@ export default function DashboardHeader() {
         <LogoutConfirmationModal
           isOpen={isLogoutModalOpen}
           onClose={() => setIsLogoutModalOpen(false)}
+          isGuest={isGuest}
         />
       </div>
     </header>

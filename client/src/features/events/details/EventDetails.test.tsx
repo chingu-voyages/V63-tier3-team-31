@@ -65,6 +65,7 @@ type AttendeesQueryMock = {
 const user: User = {
   id: "user-1",
   name: "Ada Lovelace",
+  email: "anna@example.com",
   accountType: "registered",
 };
 

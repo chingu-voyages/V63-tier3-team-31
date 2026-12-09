@@ -11,11 +11,11 @@ interface FooterLinkGroupProps {
 }
 
 export default function FooterLinkGroup({ title, links, linkStyle }: FooterLinkGroupProps) {
-    const { openSignUp } = useSignUpModal();
+    const { openSignUp, openLogin } = useSignUpModal();
     const handleAccountClick = (action: string) => {
         switch (action) {
             case ("login"):
-                //not implemented yet
+                openLogin();
                 break;
             case ("signup"):
                 openSignUp();

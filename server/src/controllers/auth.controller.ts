@@ -8,6 +8,15 @@ import {
   validateSession,
 } from "../services/session.service.js";
 import { deleteGuest } from "../services/guest.service.js";
+import {
+  EmailTakenError,
+  createRegisteredHost,
+  findRegisteredHostByEmail,
+  mergeGuestInto,
+  upgradeGuest,
+} from "../services/account.service.js";
+import { getDummyPasswordHash, verifyPassword } from "../services/password.service.js";
+import { validateLogin, validateSignUp, type AuthFieldErrors } from "../validators/auth.validator.js";
 import { createSessionCookie, type AuthOptions } from "../helper/sessionCookie.js";
 
 type UserRow = typeof users.$inferSelect;
@@ -90,5 +99,100 @@ export function createAuthController(db: Db, options: AuthOptions) {
     }
   }
 
-  return { guestLogin, getMe, signOut };
+  function sendFieldErrors(res: Response, fields: AuthFieldErrors) {
+    res.status(400).json({ error: "Please check the highlighted fields", fields });
+  }
+
+  /** Replaces this browser's Session with a fresh one for `userId` (prevents session fixation). */
+  async function startFreshSession(req: Request, res: Response, userId: string) {
+    const oldToken = cookie.read(req);
+    if (oldToken) await revokeSession(db, oldToken);
+    const { token } = await createSession(db, userId);
+    cookie.set(res, token);
+  }
+
+  /**
+   * POST /register: `{ email, password, name? }`.
+   * - Signed in as a Guest: Upgrade — the same Host becomes registered and keeps all their data (200).
+   * - Not signed in: creates a new Registered Host (201).
+   * - Already a Registered Host: 409.
+   */
+  async function register(req: Request, res: Response) {
+    const result = validateSignUp(req.body);
+    if (!result.ok) {
+      sendFieldErrors(res, result.errors);
+      return;
+    }
+
+    try {
+      const token = cookie.read(req);
+      const session = token ? await validateSession(db, token) : null;
+
+      if (session?.user.accountType === "registered") {
+        res.status(409).json({ error: "You are already signed in to an account" });
+        return;
+      }
+
+      if (session) {
+        const host = await upgradeGuest(db, session.user.id, result.value);
+        if (!host) {
+          res.status(409).json({ error: "You are already signed in to an account" });
+          return;
+        }
+        await startFreshSession(req, res, host.id);
+        res.status(200).json({ user: toUserResponse(host), upgraded: true });
+        return;
+      }
+
+      const host = await createRegisteredHost(db, result.value);
+      await startFreshSession(req, res, host.id);
+      res.status(201).json({ user: toUserResponse(host), upgraded: false });
+    } catch (error) {
+      if (error instanceof EmailTakenError) {
+        res.status(409).json({
+          error: "An account with this email already exists",
+          fields: { email: "An account with this email already exists. Log in instead." },
+        });
+        return;
+      }
+      console.error("register failed", error);
+      res.status(500).json({ error: "Could not create your account" });
+    }
+  }
+
+  /**
+   * POST /login: `{ email, password }`.
+   * When this browser is signed in as a Guest, the Guest's Events, Attendees and activity
+   * move into the account and the Guest is deleted (`merged: true`).
+   */
+  async function login(req: Request, res: Response) {
+    const result = validateLogin(req.body);
+    if (!result.ok) {
+      sendFieldErrors(res, result.errors);
+      return;
+    }
+
+    try {
+      const { email, password } = result.value;
+      const host = await findRegisteredHostByEmail(db, email);
+      const valid = await verifyPassword(password, host?.passwordHash ?? (await getDummyPasswordHash()));
+      if (!host || !host.passwordHash || !valid) {
+        res.status(401).json({ error: "Invalid email or password" });
+        return;
+      }
+
+      const token = cookie.read(req);
+      const session = token ? await validateSession(db, token) : null;
+      const merged =
+        session?.user.accountType === "guest" && (await mergeGuestInto(db, session.user.id, host.id));
+
+      await startFreshSession(req, res, host.id);
+      res.status(200).json({ user: toUserResponse(host), merged });
+    } catch (error) {
+      console.error("login failed", error);
+      res.status(500).json({ error: "Could not log in" });
+    }
+  }
+
+  return { guestLogin, getMe, signOut, register, login };
 }

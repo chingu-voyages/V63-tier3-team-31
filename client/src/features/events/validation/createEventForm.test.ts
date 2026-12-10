@@ -23,7 +23,6 @@ const validValues: CreateEventFormValues = {
   endTime: "21:00",
   expectedAttendance: "120",
   ticketPrice: "15.50",
-  status: "upcoming",
   description: "Celebrating our launch.",
   registrationLink: "",
   imageUrl: "https://example.com/launch.png",
@@ -55,7 +54,7 @@ describe("validateForm", () => {
   });
 
   it("flags every blank required field, but not the registration link", () => {
-    const errors = validateForm({ ...EMPTY_FORM, status: "" });
+    const errors = validateForm({ ...EMPTY_FORM, eventType: "" });
 
     expect(errors).toEqual({
       name: REQUIRED_MESSAGE,
@@ -65,7 +64,7 @@ describe("validateForm", () => {
       endTime: REQUIRED_MESSAGE,
       expectedAttendance: REQUIRED_MESSAGE,
       ticketPrice: REQUIRED_MESSAGE,
-      status: REQUIRED_MESSAGE,
+      eventType: REQUIRED_MESSAGE,
       description: REQUIRED_MESSAGE,
       imageUrl: REQUIRED_MESSAGE,
     });
@@ -192,7 +191,6 @@ describe("toCreateEventPayload", () => {
       endAt: new Date("2026-12-10T21:00").toISOString(),
       expectedAttendance: 120,
       ticketPrice: "15.50",
-      status: "upcoming",
       description: "Celebrating our launch.",
       registrationLink: "https://example.com/r",
       imageUrl: "https://example.com/launch.png",

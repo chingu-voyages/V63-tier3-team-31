@@ -20,7 +20,16 @@ const mocks = vi.hoisted(() => ({
   useAuth: vi.fn(),
   deleteMutateAsync: vi.fn(),
   deleteIsPending: false,
+  cancelMutateAsync: vi.fn(),
+  cancelIsPending: false,
   showMessage: vi.fn(),
+}));
+
+vi.mock("./hooks/useCancelEvent", () => ({
+  useCancelEvent: () => ({
+    mutateAsync: mocks.cancelMutateAsync,
+    isPending: mocks.cancelIsPending,
+  }),
 }));
 
 vi.mock("./hooks/useDeleteEvent", () => ({
@@ -83,6 +92,7 @@ const event: EventDetailsResponse = {
   currency: "USD",
   registrationLink: null,
   imageUrl: null,
+  isCancelled: false,
   status: "upcoming",
   createdAt: "2026-12-01T10:00:00.000Z",
   updatedAt: "2026-12-01T10:00:00.000Z",
@@ -174,6 +184,7 @@ describe("EventDetails", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.deleteIsPending = false;
+    mocks.cancelIsPending = false;
   });
 
   it("loads event details and attendees from their APIs", () => {
@@ -508,6 +519,131 @@ describe("EventDetails", () => {
 
       expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
       expect(dialog).toHaveTextContent("Deleting...");
+    });
+  });
+
+  describe("cancelling the event", () => {
+    function openCancelDialog() {
+      fireEvent.click(screen.getByRole("button", { name: "Cancel event" }));
+      return screen.getByRole("alertdialog", { name: "Cancel this event?" });
+    }
+
+    function confirmCancel(dialog: HTMLElement) {
+      fireEvent.click(
+        Array.from(dialog.querySelectorAll("button")).find(
+          (button) => button.textContent === "Cancel event",
+        )!,
+      );
+    }
+
+    it.each(["upcoming", "ongoing"] as const)(
+      "offers to cancel an %s event owned by the Host",
+      (status) => {
+        renderDetails(successQuery({ ...event, status }));
+
+        expect(screen.getByRole("button", { name: "Cancel event" })).toBeInTheDocument();
+      },
+    );
+
+    it.each(["completed", "cancelled"] as const)(
+      "does not offer to cancel a %s event",
+      (status) => {
+        renderDetails(
+          successQuery({ ...event, status, isCancelled: status === "cancelled" }),
+        );
+
+        expect(
+          screen.queryByRole("button", { name: "Cancel event" }),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    it("does not offer to cancel another Host's event", () => {
+      renderDetails(successQuery({ ...event, userId: "another-user" }));
+
+      expect(
+        screen.queryByRole("button", { name: "Cancel event" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("asks for confirmation, and closes without cancelling on Keep event or Escape", () => {
+      renderDetails(successQuery(event));
+
+      const dialog = openCancelDialog();
+      expect(dialog).toHaveTextContent('"Community Meetup"');
+      fireEvent.click(screen.getByRole("button", { name: "Keep event" }));
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+      openCancelDialog();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+      expect(mocks.cancelMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("cancels the event, shows a toast and closes the dialog", async () => {
+      mocks.cancelMutateAsync.mockResolvedValue({ event: { ...event, status: "cancelled" } });
+      renderDetails(successQuery(event));
+
+      confirmCancel(openCancelDialog());
+
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+      );
+      expect(mocks.cancelMutateAsync).toHaveBeenCalledWith({
+        eventId: "event-1",
+        userId: "user-1",
+      });
+      expect(mocks.showMessage).toHaveBeenCalledWith(
+        "success",
+        "Event cancelled",
+        "cancel-event-success",
+      );
+    });
+
+    it("explains when the event has already ended", async () => {
+      mocks.cancelMutateAsync.mockRejectedValue(new ApiError("Conflict", 409));
+      renderDetails(successQuery(event));
+
+      const dialog = openCancelDialog();
+      confirmCancel(dialog);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "This event has already ended, so it can't be cancelled.",
+      );
+      expect(dialog).toBeInTheDocument();
+    });
+
+    it("keeps the dialog open with an error when the cancel fails", async () => {
+      mocks.cancelMutateAsync.mockRejectedValue(new ApiError("Server error", 500));
+      renderDetails(successQuery(event));
+
+      confirmCancel(openCancelDialog());
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Could not cancel the event. Please try again.",
+      );
+    });
+
+    it("refreshes the session when it has expired", async () => {
+      mocks.cancelMutateAsync.mockRejectedValue(new ApiError("Not signed in", 401));
+      const refreshUser = vi.fn();
+      renderDetails(successQuery(event), refreshUser);
+
+      confirmCancel(openCancelDialog());
+
+      await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+
+    it("disables the dialog buttons while cancelling", () => {
+      mocks.cancelIsPending = true;
+      renderDetails(successQuery(event));
+
+      const dialog = openCancelDialog();
+
+      expect(screen.getByRole("button", { name: "Keep event" })).toBeDisabled();
+      expect(dialog).toHaveTextContent("Cancelling...");
     });
   });
 });

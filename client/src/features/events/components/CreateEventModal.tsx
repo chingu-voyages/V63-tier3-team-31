@@ -13,8 +13,8 @@ import {
   EMPTY_FORM,
   FIELD_ORDER,
   NAME_MAX_WORDS,
+  EVENT_TYPE_OPTIONS,
   REQUIRED_MESSAGE,
-  STATUS_OPTIONS,
   mapServerFieldErrors,
   toCreateEventPayload,
   toEventFormValues,
@@ -318,19 +318,20 @@ export default function CreateEventModal({ onClose, event }: CreateEventModalPro
               />
             </FormField>
 
-            {isEditing && (
-              <FormField
-                id={fieldId("eventType")}
-                label="Event Type"
-                required
-                error={errors.eventType}
-              >
-                <select {...inputProps("eventType")}>
-                  <option value="physical">Physical</option>
-                  <option value="virtual">Virtual</option>
-                </select>
-              </FormField>
-            )}
+            <FormField
+              id={fieldId("eventType")}
+              label="Event Type"
+              required
+              error={errors.eventType}
+            >
+              <select {...inputProps("eventType")}>
+                {EVENT_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </FormField>
 
             <FormField
               id={fieldId("venue")}
@@ -372,7 +373,7 @@ export default function CreateEventModal({ onClose, event }: CreateEventModalPro
               </FormField>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-3">
+            <div className="grid gap-5 sm:grid-cols-2">
               <FormField
                 id={fieldId("expectedAttendance")}
                 label="Expected Attendees"
@@ -409,19 +410,6 @@ export default function CreateEventModal({ onClose, event }: CreateEventModalPro
                     className={cn(inputProps("ticketPrice").className, "pl-7")}
                   />
                 </div>
-              </FormField>
-
-              <FormField id={fieldId("status")} label="Event Status" required error={errors.status}>
-                <select {...inputProps("status")}>
-                  <option value="" disabled>
-                    Select a status
-                  </option>
-                  {STATUS_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
               </FormField>
             </div>
 

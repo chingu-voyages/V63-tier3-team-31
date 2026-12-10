@@ -48,6 +48,13 @@ export function deleteEvent(id: string): Promise<void> {
   });
 }
 
+export function cancelEvent(id: string): Promise<CreateEventResponse> {
+  return apiFetch<CreateEventResponse>(
+    `/api/events/${encodeURIComponent(id)}/cancel`,
+    { method: "PATCH" },
+  );
+}
+
 export function updateEvent(
   id: string,
   payload: CreateEventPayload,

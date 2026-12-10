@@ -10,8 +10,10 @@ import EventAttendeesSection from "./components/EventAttendeesSection";
 import EventDetailsLoading from "./components/EventDetailsLoading";
 import EventMetrics from "./components/EventMetrics";
 import EventOverviewCard from "./components/EventOverviewCard";
+import CancelEventDialog from "./components/CancelEventDialog";
 import DeleteEventDialog from "./components/DeleteEventDialog";
 import CreateEventModal from "../components/CreateEventModal";
+import { useCancelEvent } from "./hooks/useCancelEvent";
 import { useDeleteEvent } from "./hooks/useDeleteEvent";
 import { useEventDetails } from "./hooks/useEventDetailsQueries";
 
@@ -24,9 +26,46 @@ export default function EventDetails() {
   const hasHandledUnauthorized = useRef(false);
   const navigate = useNavigate();
   const deleteEvent = useDeleteEvent();
+  const cancelEvent = useCancelEvent();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
+  const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
+  const [cancelError, setCancelError] = useState("");
+
+  const closeCancelDialog = useCallback(() => {
+    setIsCancelDialogOpen(false);
+    setCancelError("");
+  }, []);
+
+  async function handleConfirmCancel(eventId: string, userId: string) {
+    setCancelError("");
+    try {
+      await cancelEvent.mutateAsync({ eventId, userId });
+      showMessage("success", "Event cancelled", "cancel-event-success");
+      closeCancelDialog();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        showMessage(
+          "error",
+          "Your session has expired. Please sign in again.",
+          "cancel-event-error",
+        );
+        closeCancelDialog();
+        void refreshUser();
+        return;
+      }
+      if (error instanceof ApiError && error.status === 409) {
+        setCancelError("This event has already ended, so it can't be cancelled.");
+        return;
+      }
+      setCancelError(
+        error instanceof ApiError && error.status === undefined
+          ? "Connection lost. Please try again."
+          : "Could not cancel the event. Please try again.",
+      );
+    }
+  }
 
   const closeDeleteDialog = useCallback(() => {
     setIsDeleteDialogOpen(false);
@@ -112,6 +151,9 @@ export default function EventDetails() {
   }
 
   const event = query.data;
+  const canCancel =
+    event.userId === user?.id &&
+    (event.status === "upcoming" || event.status === "ongoing");
 
   return (
     <div className="space-y-5 p-4 sm:space-y-6 sm:p-6 lg:p-8">
@@ -128,6 +170,7 @@ export default function EventDetails() {
             ? () => setIsEditModalOpen(true)
             : undefined
         }
+        onCancel={canCancel ? () => setIsCancelDialogOpen(true) : undefined}
         onDelete={() => setIsDeleteDialogOpen(true)}
       />
       <EventMetrics event={event} />
@@ -142,6 +185,16 @@ export default function EventDetails() {
         <CreateEventModal
           event={event}
           onClose={() => setIsEditModalOpen(false)}
+        />
+      )}
+
+      {isCancelDialogOpen && (
+        <CancelEventDialog
+          eventName={event.name}
+          isCancelling={cancelEvent.isPending}
+          error={cancelError}
+          onConfirm={() => void handleConfirmCancel(event.id, event.userId)}
+          onClose={closeCancelDialog}
         />
       )}
 

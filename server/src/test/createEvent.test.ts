@@ -26,7 +26,6 @@ const validEvent = {
   endAt: "2026-12-10T21:00:00.000Z",
   expectedAttendance: 120,
   ticketPrice: 15.5,
-  status: "upcoming",
   description: "Celebrating our product launch with the community.",
   registrationLink: "https://example.com/register",
   imageUrl: "https://example.com/launch.png",
@@ -57,7 +56,8 @@ describe("POST /api/events", () => {
       expectedAttendance: 120,
       ticketPrice: "15.50",
       currency: "USD",
-      status: "upcoming",
+      isCancelled: false,
+      status: expect.any(String),
       description: validEvent.description,
       registrationLink: "https://example.com/register",
       imageUrl: "https://example.com/launch.png",
@@ -140,7 +140,6 @@ describe("POST /api/events", () => {
       endAt: "This is a required field",
       expectedAttendance: "This is a required field",
       ticketPrice: "This is a required field",
-      status: "This is a required field",
       description: "This is a required field",
       imageUrl: "This is a required field",
     });
@@ -192,12 +191,6 @@ describe("POST /api/events", () => {
       "End time must be after the start time",
     ],
     ["an invalid date", { startAt: "not a date" }, "startAt", "Must be a valid date and time"],
-    [
-      "an unknown status",
-      { status: "postponed" },
-      "status",
-      "Must be one of: upcoming, ongoing, completed, cancelled",
-    ],
     [
       "a negative attendance",
       { expectedAttendance: -1 },

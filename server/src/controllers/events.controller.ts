@@ -1,8 +1,9 @@
 import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
-import { calculateEventStatus } from "../utils/eventStatus.js";
+import { withEventStatus } from "../utils/eventStatus.js";
 import { getHost } from "../middlewares/requireAuth.js";
 import {
+  cancelEvent,
   checkInAttendee,
   createAttendee,
   createEvent,
@@ -63,8 +64,7 @@ export function createEventsController(db: Db) {
       const { event, attendeeCounts } = eventDetails;
 
       res.status(200).json({
-        ...event,
-        status: calculateEventStatus(event),
+        ...withEventStatus(event),
         registeredAttendeeCount: attendeeCounts.registeredAttendeeCount,
         confirmedCheckInCount: attendeeCounts.confirmedCheckInCount,
         ticketRevenue: formatRevenue(
@@ -316,7 +316,7 @@ export function createEventsController(db: Db) {
 
     try {
       const event = await createEvent(db, getHost(res).id, result.value);
-      res.status(201).json({ event });
+      res.status(201).json({ event: withEventStatus(event) });
     } catch (error) {
       console.error("create event failed", error);
       res.status(500).json({ error: "Could not create the event" });
@@ -348,10 +348,39 @@ export function createEventsController(db: Db) {
         res.status(404).json({ error: "Event not found" });
         return;
       }
-      res.status(200).json({ event });
+      res.status(200).json({ event: withEventStatus(event) });
     } catch (error) {
       console.error("update event failed", error);
       res.status(500).json({ error: "Could not update the event" });
+    }
+  }
+
+  /**
+   * PATCH /api/events/:id/cancel: Cancels one of the signed-in Host's Events.
+   * 200 with `{ event }` (also when it was already cancelled), 404 when the Host has
+   * no such Event, 409 when the Event has already ended.
+   */
+  async function cancel(req: Request, res: Response) {
+    const id = String(req.params.id);
+    if (!isUuid(id)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+
+    try {
+      const result = await cancelEvent(db, getHost(res).id, id);
+      if (result.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (result.kind === "already_completed") {
+        res.status(409).json({ error: "A completed event cannot be cancelled" });
+        return;
+      }
+      res.status(200).json({ event: withEventStatus(result.event) });
+    } catch (error) {
+      console.error("cancel event failed", error);
+      res.status(500).json({ error: "Could not cancel the event" });
     }
   }
 
@@ -389,6 +418,7 @@ export function createEventsController(db: Db) {
     undoCheckInEventAttendee,
     create,
     update,
+    cancel,
     remove,
   };
 }

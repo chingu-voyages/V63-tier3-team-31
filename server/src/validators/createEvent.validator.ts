@@ -1,4 +1,4 @@
-import { eventStatusEnum, eventTypeEnum } from "../db/schema/events.js";
+import { eventTypeEnum } from "../db/schema/events.js";
 
 export const NAME_MAX_WORDS = 50;
 export const DESCRIPTION_MAX_WORDS = 200;
@@ -27,7 +27,6 @@ export function hasImageExtension(value: string): boolean {
   }
 }
 
-type EventStatus = (typeof eventStatusEnum.enumValues)[number];
 type EventType = (typeof eventTypeEnum.enumValues)[number];
 
 export interface NewEventInput {
@@ -40,7 +39,6 @@ export interface NewEventInput {
   expectedAttendance: number;
   ticketPrice: string;
   currency: "USD";
-  status: EventStatus;
   registrationLink: string | null;
   imageUrl: string;
 }
@@ -178,12 +176,6 @@ export function validateCreateEvent(body: unknown): ValidationResult {
     } else ticketPrice = Number(raw).toFixed(2);
   }
 
-  let status: EventStatus = "upcoming";
-  if (isBlank(input.status)) errors.status = REQUIRED;
-  else if (!eventStatusEnum.enumValues.includes(input.status as EventStatus)) {
-    errors.status = `Must be one of: ${eventStatusEnum.enumValues.join(", ")}`;
-  } else status = input.status as EventStatus;
-
   let registrationLink: string | null = null;
   if (!isBlank(input.registrationLink)) {
     const parsed = parseUrl(input.registrationLink);
@@ -216,7 +208,6 @@ export function validateCreateEvent(body: unknown): ValidationResult {
       expectedAttendance,
       ticketPrice,
       currency: "USD",
-      status,
       registrationLink,
       imageUrl,
     },
@@ -301,17 +292,6 @@ export function validateUpdateEvent(body: unknown): ValidationResult {
     }
   }
 
-  let status: EventStatus;
-  if (isBlank(input.status)) {
-    errors.status = REQUIRED;
-    status = "upcoming";
-  } else if (eventStatusEnum.enumValues.includes(input.status as EventStatus)) {
-    status = input.status as EventStatus;
-  } else {
-    errors.status = `Must be one of: ${eventStatusEnum.enumValues.join(", ")}`;
-    status = "upcoming";
-  }
-
   let registrationLink: string | null = null;
   if (!isBlank(input.registrationLink)) {
     const parsed = parseUrl(input.registrationLink);
@@ -345,7 +325,6 @@ export function validateUpdateEvent(body: unknown): ValidationResult {
       expectedAttendance,
       ticketPrice,
       currency: "USD",
-      status,
       registrationLink,
       imageUrl,
     },

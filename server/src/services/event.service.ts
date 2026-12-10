@@ -341,6 +341,50 @@ export async function updateEvent(
   });
 }
 
+export type CancelEventResult =
+  | { kind: "event_not_found" }
+  | { kind: "already_completed" }
+  | { kind: "cancelled" | "already_cancelled"; event: typeof events.$inferSelect };
+
+/**
+ * Cancels one of a Host's Events and records it in their recent activity, in one
+ * transaction. Cancelling an already-cancelled Event changes nothing; an Event that
+ * has already ended cannot be cancelled.
+ */
+export async function cancelEvent(
+  db: Db,
+  userId: string,
+  eventId: string,
+  now = new Date(),
+): Promise<CancelEventResult> {
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select()
+      .from(events)
+      .where(and(eq(events.id, eventId), eq(events.userId, userId)))
+      .limit(1);
+
+    if (!existing) return { kind: "event_not_found" };
+    if (existing.isCancelled) return { kind: "already_cancelled", event: existing };
+    if (existing.endAt <= now) return { kind: "already_completed" };
+
+    const [event] = await tx
+      .update(events)
+      .set({ isCancelled: true, updatedAt: now })
+      .where(eq(events.id, eventId))
+      .returning();
+
+    await tx.insert(activityLogs).values({
+      userId,
+      eventId,
+      actionType: "event_status_changed",
+      message: `Cancelled event "${event.name}"`,
+    });
+
+    return { kind: "cancelled", event };
+  });
+}
+
 /**
  * Deletes one of a Host's Events. Its Attendees go with it (cascade); its activity log
  * entries stay, with their eventId cleared. Returns false when the Host has no such Event.

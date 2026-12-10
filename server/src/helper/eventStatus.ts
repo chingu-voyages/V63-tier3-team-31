@@ -18,9 +18,10 @@ export function isEventStatus(value: unknown): value is EventStatus {
   );
 }
 
+/** SQL expression for an Event's status at `now`, for filtering, counting and sorting. */
 export function eventStatusAt(now: Date) {
   return sql<EventStatus>`case
-    when ${events.status} = 'cancelled' then 'cancelled'
+    when ${events.isCancelled} then 'cancelled'
     when ${now} < ${events.startAt} then 'upcoming'
     when ${now} < ${events.endAt} then 'ongoing'
     else 'completed'

@@ -65,7 +65,6 @@ async function seed() {
                 expectedAttendance: 150,
                 ticketPrice: "25.00",
                 currency: "EUR",
-                status: "upcoming",
             },
             {
                 id: ids.ongoingEvent,
@@ -79,7 +78,6 @@ async function seed() {
                 expectedAttendance: 30,
                 ticketPrice: "0.00",
                 currency: "EUR",
-                status: "ongoing",
             },
             {
                 id: ids.completedEvent,
@@ -93,7 +91,6 @@ async function seed() {
                 expectedAttendance: 50,
                 ticketPrice: "10.00",
                 currency: "EUR",
-                status: "completed",
             },
         ]).onConflictDoNothing();
 

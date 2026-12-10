@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Pencil } from "lucide-react";
 import type { EventAttendee } from "../types";
 import AttendeeCheckInControl from "./AttendeeCheckInControl";
 
@@ -20,6 +20,7 @@ interface EventAttendeeCardsProps {
   undoingAttendeeId: string | null;
   onCheckIn: (attendeeId: string) => void;
   onUndoCheckIn: (attendee: EventAttendee) => void;
+  onEdit?: (attendee: EventAttendee) => void;
 }
 
 export default function EventAttendeeCards({
@@ -32,6 +33,7 @@ export default function EventAttendeeCards({
   undoingAttendeeId,
   onCheckIn,
   onUndoCheckIn,
+  onEdit,
 }: EventAttendeeCardsProps) {
   return (
     <div className="space-y-2 md:hidden">
@@ -92,7 +94,7 @@ export default function EventAttendeeCards({
               </dd>
             </div>
           </dl>
-          <div className="mt-3">
+          <div className="mt-3 flex items-center justify-between gap-2">
             <AttendeeCheckInControl
               attendeeName={attendee.name}
               checkedIn={attendee.checkedIn}
@@ -101,6 +103,17 @@ export default function EventAttendeeCards({
               onCheckIn={() => onCheckIn(attendee.id)}
               onUndoCheckIn={() => onUndoCheckIn(attendee)}
             />
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(attendee)}
+                aria-label={`Edit ${attendee.name}`}
+                title={`Edit ${attendee.name}`}
+                className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <Pencil aria-hidden="true" className="size-4" />
+              </button>
+            )}
           </div>
         </article>
       ))}

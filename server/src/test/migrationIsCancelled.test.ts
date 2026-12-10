@@ -7,7 +7,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 
 const MIGRATIONS = path.resolve(process.cwd(), "drizzle");
-const TAG = "0006_replace_event_status_with_is_cancelled";
+const TAG = "0007_replace_event_status_with_is_cancelled";
 
 /** A copy of the migrations folder that stops just before `TAG`. */
 function migrationsBefore(tag: string) {

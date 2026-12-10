@@ -22,10 +22,12 @@ function renderTable(
   checkingInAttendeeId: string | null = null,
   onUndoCheckIn = vi.fn(),
   undoingAttendeeId: string | null = null,
+  onEdit = vi.fn(),
 ) {
   return {
     onCheckIn,
     onUndoCheckIn,
+    onEdit,
     ...render(
       <EventAttendeeTable
         attendees={[item]}
@@ -38,6 +40,7 @@ function renderTable(
         undoingAttendeeId={undoingAttendeeId}
         onCheckIn={onCheckIn}
         onUndoCheckIn={onUndoCheckIn}
+        onEdit={onEdit}
       />,
     ),
   };
@@ -105,6 +108,18 @@ describe("EventAttendeeTable", () => {
     expect(screen.getByRole("button", { name: /Undo check-in for/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /Undo check-in for/ })).toHaveTextContent(
       "Undoing...",
+    );
+  });
+
+  it("offers an edit action for the attendee row", () => {
+    const onEdit = vi.fn();
+    renderTable(attendee, vi.fn(), null, vi.fn(), null, onEdit);
+
+    fireEvent.click(screen.getByRole("button", {
+      name: "Edit Alex A Very Long Attendee Name",
+    }));
+    expect(onEdit).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "attendee-1" }),
     );
   });
 });

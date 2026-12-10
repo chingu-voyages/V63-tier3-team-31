@@ -8,6 +8,7 @@ import {
   createAttendee,
   createEvent,
   deleteEvent,
+  editAttendee,
   loadEventAttendees,
   loadEventDetails,
   searchEventAttendeeNames,
@@ -18,6 +19,7 @@ import {
   DUPLICATE_ATTENDEE,
   validateCreateAttendee,
 } from "../validators/createAttendee.validator.js";
+import { validateEditAttendee } from "../validators/editAttendee.validator.js";
 import { validateCreateEvent } from "../validators/createEvent.validator.js";
 import { validateUpdateEvent } from "../validators/createEvent.validator.js";
 
@@ -223,6 +225,57 @@ export function createEventsController(db: Db) {
     }
   }
 
+  async function editEventAttendee(req: Request, res: Response) {
+    const { eventId, attendeeId } = req.params;
+    if (typeof eventId !== "string" || !isUuid(eventId)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+    if (typeof attendeeId !== "string" || !isUuid(attendeeId)) {
+      res.status(400).json({ error: "Attendee ID must be a valid UUID" });
+      return;
+    }
+
+    const result = validateEditAttendee(req.body);
+    if (!result.ok) {
+      res.status(400).json({
+        error: "Please check the highlighted fields",
+        fields: result.errors,
+      });
+      return;
+    }
+
+    try {
+      const updated = await editAttendee(
+        db,
+        getHost(res).id,
+        eventId,
+        attendeeId,
+        result.value,
+      );
+      if (updated.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (updated.kind === "attendee_not_found") {
+        res.status(404).json({ error: "Attendee not found" });
+        return;
+      }
+      if (updated.kind === "duplicate") {
+        res.status(409).json({ error: DUPLICATE_ATTENDEE });
+        return;
+      }
+
+      res.status(200).json({
+        message: "Attendee updated successfully",
+        attendee: updated.attendee,
+      });
+    } catch (error) {
+      console.error("edit event attendee failed", error);
+      res.status(500).json({ error: "Could not update attendee" });
+    }
+  }
+
   async function checkInEventAttendee(req: Request, res: Response) {
     const { eventId, attendeeId } = req.params;
     if (typeof eventId !== "string" || !isUuid(eventId)) {
@@ -414,6 +467,7 @@ export function createEventsController(db: Db) {
     getEventAttendees,
     searchAttendeeNames,
     addEventAttendee,
+    editEventAttendee,
     checkInEventAttendee,
     undoCheckInEventAttendee,
     create,

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."activity_type" ADD VALUE IF NOT EXISTS 'event_edited' BEFORE 'event_status_changed';

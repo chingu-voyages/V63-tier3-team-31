@@ -10,12 +10,14 @@ import {
   loadEventAttendees,
   loadEventDetails,
   searchEventAttendeeNames,
+  updateEvent,
 } from "../services/event.service.js";
 import {
   DUPLICATE_ATTENDEE,
   validateCreateAttendee,
 } from "../validators/createAttendee.validator.js";
 import { validateCreateEvent } from "../validators/createEvent.validator.js";
+import { validateUpdateEvent } from "../validators/createEvent.validator.js";
 
 function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -280,6 +282,38 @@ export function createEventsController(db: Db) {
   }
 
   /**
+   * PUT /api/events/:id: Fully updates one of the signed-in Host's Events.
+   */
+  async function update(req: Request, res: Response) {
+    const id = String(req.params.id);
+    if (!isUuid(id)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+
+    const result = validateUpdateEvent(req.body);
+    if (!result.ok) {
+      res.status(400).json({
+        error: "Please check the highlighted fields",
+        fields: result.errors,
+      });
+      return;
+    }
+
+    try {
+      const event = await updateEvent(db, getHost(res).id, id, result.value);
+      if (!event) {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      res.status(200).json({ event });
+    } catch (error) {
+      console.error("update event failed", error);
+      res.status(500).json({ error: "Could not update the event" });
+    }
+  }
+
+  /**
    * DELETE /api/events/:id: Deletes one of the signed-in Host's Events (mount after requireAuth).
    * 204 on success. 404 when the id is malformed, unknown, or belongs to another Host,
    * so Hosts cannot probe which Event ids exist.
@@ -311,6 +345,7 @@ export function createEventsController(db: Db) {
     addEventAttendee,
     checkInEventAttendee,
     create,
+    update,
     remove,
   };
 }

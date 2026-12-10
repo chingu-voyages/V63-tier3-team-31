@@ -1,11 +1,13 @@
 import type { EventResponse } from "../dashboard/types";
 
 export type EventStatus = EventResponse["status"];
+export type EventType = "physical" | "virtual";
 
-/** Body of POST /api/events. */
+/** Body of POST /api/events and PUT /api/events/:id. */
 export interface CreateEventPayload {
   name: string;
-  venue: string;
+  venue: string | null;
+  eventType: EventType;
   startAt: string;
   endAt: string;
   expectedAttendance: number;

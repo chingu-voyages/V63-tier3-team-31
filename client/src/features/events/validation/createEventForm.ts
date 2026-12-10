@@ -2,7 +2,9 @@ import type {
   CreateEventPayload,
   CreateEventServerField,
   EventStatus,
+  EventType,
 } from "../types";
+import type { EventResponse } from "@/features/dashboard/types";
 
 export const NAME_MAX_WORDS = 50;
 export const DESCRIPTION_MAX_WORDS = 200;
@@ -28,8 +30,10 @@ export const STATUS_OPTIONS: { value: EventStatus; label: string }[] = [
 /** What the form holds: every input's raw string value. */
 export interface CreateEventFormValues {
   name: string;
+  eventType: EventType | "";
   venue: string;
   date: string; // yyyy-mm-dd from <input type="date">
+  endDate: string; // yyyy-mm-dd from <input type="date">
   startTime: string; // HH:mm from <input type="time">
   endTime: string;
   expectedAttendance: string;
@@ -46,8 +50,10 @@ export type CreateEventFormErrors = Partial<Record<CreateEventField, string>>;
 /** Fields in the order they appear on the form, so the first error can get focus. */
 export const FIELD_ORDER: CreateEventField[] = [
   "name",
+  "eventType",
   "venue",
   "date",
+  "endDate",
   "startTime",
   "endTime",
   "expectedAttendance",
@@ -60,8 +66,10 @@ export const FIELD_ORDER: CreateEventField[] = [
 
 export const EMPTY_FORM: CreateEventFormValues = {
   name: "",
+  eventType: "physical",
   venue: "",
   date: "",
+  endDate: "",
   startTime: "",
   endTime: "",
   expectedAttendance: "",
@@ -147,8 +155,17 @@ export function validateField(
     case "description":
       return required(value) ?? wordLimit(value, DESCRIPTION_MAX_WORDS);
 
+    case "eventType":
+      return value === "physical" || value === "virtual"
+        ? undefined
+        : REQUIRED_MESSAGE;
+
     case "venue":
+      if (values.eventType === "virtual") return undefined;
+      return required(value);
+
     case "date":
+    case "endDate":
     case "startTime":
     case "status":
       return required(value);
@@ -157,7 +174,7 @@ export function validateField(
       const missing = required(value);
       if (missing) return missing;
       const start = toDate(values.date, values.startTime);
-      const end = toDate(values.date, values.endTime);
+      const end = toDate(values.endDate || values.date, values.endTime);
       return start && end && end <= start
         ? "End time must be after the start time"
         : undefined;
@@ -194,20 +211,24 @@ export function validateField(
   }
 }
 
-export function validateForm(values: CreateEventFormValues): CreateEventFormErrors {
+export function validateForm(
+  values: CreateEventFormValues,
+  includeEndDate = false,
+): CreateEventFormErrors {
   const errors: CreateEventFormErrors = {};
   for (const field of FIELD_ORDER) {
+    if (field === "endDate" && !includeEndDate) continue;
     const error = validateField(field, values);
     if (error) errors[field] = error;
   }
   return errors;
 }
 
-/** Turns valid form values into the POST /api/events body. */
+/** Turns valid form values into the POST /api/events or PUT /api/events/:id body. */
 export function toCreateEventPayload(values: CreateEventFormValues): CreateEventPayload {
   const startAt = toDate(values.date, values.startTime);
-  const endAt = toDate(values.date, values.endTime);
-  if (!startAt || !endAt || !values.status) {
+  const endAt = toDate(values.endDate || values.date, values.endTime);
+  if (!startAt || !endAt || !values.status || !values.eventType) {
     throw new Error("toCreateEventPayload needs validated form values");
   }
 
@@ -215,7 +236,8 @@ export function toCreateEventPayload(values: CreateEventFormValues): CreateEvent
 
   return {
     name: values.name.trim(),
-    venue: values.venue.trim(),
+    eventType: values.eventType,
+    venue: values.venue.trim() || null,
     startAt: startAt.toISOString(),
     endAt: endAt.toISOString(),
     expectedAttendance: Number(values.expectedAttendance),
@@ -227,8 +249,40 @@ export function toCreateEventPayload(values: CreateEventFormValues): CreateEvent
   };
 }
 
+/** Converts an Event response into the local date/time strings used by the form. */
+export function toEventFormValues(event: EventResponse): CreateEventFormValues {
+  const startAt = new Date(event.startAt);
+  const endAt = new Date(event.endAt);
+  const localDate = (date: Date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+      date.getDate(),
+    ).padStart(2, "0")}`;
+  const localTime = (date: Date) =>
+    `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(
+      2,
+      "0",
+    )}`;
+
+  return {
+    name: event.name,
+    eventType: event.eventType,
+    venue: event.venue ?? "",
+    date: localDate(startAt),
+    endDate: localDate(endAt),
+    startTime: localTime(startAt),
+    endTime: localTime(endAt),
+    expectedAttendance: String(event.expectedAttendance),
+    ticketPrice: event.ticketPrice,
+    status: event.status,
+    description: event.description,
+    registrationLink: event.registrationLink ?? "",
+    imageUrl: event.imageUrl ?? "",
+  };
+}
+
 const SERVER_TO_FORM_FIELD: Partial<Record<CreateEventServerField, CreateEventField>> = {
   name: "name",
+  eventType: "eventType",
   venue: "venue",
   startAt: "startTime",
   endAt: "endTime",

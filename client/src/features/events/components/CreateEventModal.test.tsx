@@ -7,12 +7,19 @@ import { ApiError } from "@/lib/ApiError";
 
 const mocks = vi.hoisted(() => ({
   createEvent: vi.fn(),
+  updateEvent: vi.fn(),
   showMessage: vi.fn(),
   refreshUser: vi.fn(),
   canLoadImage: vi.fn(),
 }));
 
 vi.mock("../services/eventService", () => ({ createEvent: mocks.createEvent }));
+vi.mock("../details/hooks/useUpdateEvent", () => ({
+  useUpdateEvent: () => ({
+    mutateAsync: mocks.updateEvent,
+    isPending: false,
+  }),
+}));
 vi.mock("@/lib/showMessage", () => ({ showMessage: mocks.showMessage }));
 vi.mock("../validation/imageProbe", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../validation/imageProbe")>()),
@@ -25,7 +32,29 @@ vi.mock("@/features/auth/context/AuthContext", () => ({
 const REQUIRED = "This is a required field";
 const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i + 1}`).join(" ");
 
-function renderModal() {
+const event = {
+  id: "event-1",
+  userId: "user-1",
+  name: "Launch party",
+  description: "Celebrating our launch.",
+  venue: "Town Hall",
+  eventType: "physical" as const,
+  startAt: "2026-12-10T18:00:00.000Z",
+  endAt: "2026-12-11T01:00:00.000Z",
+  expectedAttendance: 120,
+  ticketPrice: "15.50",
+  currency: "USD",
+  registrationLink: "https://example.com/register",
+  imageUrl: "https://example.com/launch.png",
+  status: "upcoming" as const,
+  createdAt: "2026-12-01T10:00:00.000Z",
+  updatedAt: "2026-12-01T10:00:00.000Z",
+  registeredAttendeeCount: 6,
+  confirmedCheckInCount: 2,
+  ticketRevenue: "75.00",
+};
+
+function renderModal(editEvent?: typeof event) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
@@ -33,7 +62,7 @@ function renderModal() {
   const onClose = vi.fn();
   render(
     <QueryClientProvider client={queryClient}>
-      <CreateEventModal onClose={onClose} />
+      <CreateEventModal onClose={onClose} event={editEvent} />
     </QueryClientProvider>,
   );
   return { onClose, invalidateQueries };
@@ -170,6 +199,7 @@ describe("CreateEventModal", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mocks.createEvent.mock.calls[0][0]).toEqual({
       name: "Launch party",
+      eventType: "physical",
       venue: "Town Hall",
       startAt: new Date("2026-12-10T18:00").toISOString(),
       endAt: new Date("2026-12-10T21:00").toISOString(),
@@ -185,6 +215,83 @@ describe("CreateEventModal", () => {
       "create-event-success",
     );
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
+  });
+
+  it("prefills the shared form and updates the event", async () => {
+    mocks.updateEvent.mockResolvedValue({ event });
+    const { onClose } = renderModal(event);
+
+    expect(screen.getByRole("heading", { name: "Edit Event" })).toBeInTheDocument();
+    expect(field(/event name/i)).toHaveValue("Launch party");
+    expect(field(/event type/i)).toHaveValue("physical");
+    expect(field(/event venue/i)).toHaveValue("Town Hall");
+    const localDate = (iso: string) => {
+      const date = new Date(iso);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
+        date.getDate(),
+      ).padStart(2, "0")}`;
+    };
+    expect(field(/event date/i)).toHaveValue(localDate(event.startAt));
+    expect(field(/end date/i)).toHaveValue(localDate(event.endAt));
+    expect(field(/start time/i)).toHaveValue(
+      `${String(new Date(event.startAt).getHours()).padStart(2, "0")}:${String(
+        new Date(event.startAt).getMinutes(),
+      ).padStart(2, "0")}`,
+    );
+
+    type(/event name/i, "Updated launch party");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.updateEvent).toHaveBeenCalledWith({
+      eventId: event.id,
+      userId: event.userId,
+      payload: expect.objectContaining({
+        name: "Updated launch party",
+        eventType: "physical",
+        venue: "Town Hall",
+        endAt: event.endAt,
+      }),
+    });
+    expect(mocks.createEvent).not.toHaveBeenCalled();
+    expect(mocks.showMessage).toHaveBeenCalledWith(
+      "success",
+      "Event updated successfully",
+      "edit-event-success",
+    );
+  });
+
+  it("closes without submitting an unchanged event", () => {
+    const { onClose } = renderModal(event);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(mocks.updateEvent).not.toHaveBeenCalled();
+    expect(mocks.showMessage).toHaveBeenCalledWith(
+      "info",
+      "No changes have been made",
+      "edit-event-info",
+    );
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the edit form open and preserves values after a connection error", async () => {
+    mocks.updateEvent.mockRejectedValue(new ApiError("Connection lost"));
+    const { onClose } = renderModal(event);
+    type(/event name/i, "Changed name");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Connection lost. Please try again",
+    );
+    expect(mocks.showMessage).toHaveBeenCalledWith(
+      "error",
+      "Connection lost. Please try again",
+      "edit-event-error",
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(field(/event name/i)).toHaveValue("Changed name");
   });
 
   it("rejects an image link without an image file extension, like a web page", async () => {

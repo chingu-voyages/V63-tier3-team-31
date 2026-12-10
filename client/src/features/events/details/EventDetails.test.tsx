@@ -205,6 +205,23 @@ describe("EventDetails", () => {
     ).toHaveAttribute("href", "/events");
   });
 
+  it("opens the shared event form with the current details for the owner", () => {
+    renderDetails(successQuery(event));
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit event" }));
+
+    expect(screen.getByRole("dialog", { name: "Edit Event" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Event Name/i)).toHaveValue(event.name);
+    expect(screen.getByLabelText(/Event Venue/i)).toHaveValue(event.venue);
+    expect(screen.getByLabelText(/Event Type/i)).toHaveValue(event.eventType);
+  });
+
+  it("does not show the edit action for an event not owned by the current Host", () => {
+    renderDetails(successQuery({ ...event, userId: "another-user" }));
+
+    expect(screen.queryByRole("button", { name: "Edit event" })).not.toBeInTheDocument();
+  });
+
   it("shows a loading state while the detail query is pending", () => {
     renderDetails({
       isPending: true,

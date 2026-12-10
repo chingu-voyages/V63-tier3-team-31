@@ -8,6 +8,7 @@ import {
   getEventAttendees,
   getEventById,
   searchEventAttendeeNames,
+  updateEvent,
 } from "./eventDetailsService";
 
 vi.mock("@/lib/apiFetch", () => ({
@@ -73,6 +74,33 @@ describe("eventDetailsService", () => {
     expect(mockedApiFetch).toHaveBeenCalledWith(
       "/api/events/event%2Fwith%20spaces",
       { method: "DELETE" },
+    );
+  });
+
+  it("updates an event by encoded id using PUT", async () => {
+    mockedApiFetch.mockResolvedValue({ event: {} });
+    const payload = {
+      name: "Updated event",
+      eventType: "virtual" as const,
+      venue: null,
+      startAt: "2026-12-10T18:00:00.000Z",
+      endAt: "2026-12-10T21:00:00.000Z",
+      expectedAttendance: 50,
+      ticketPrice: "10.00",
+      status: "upcoming" as const,
+      description: "Updated description",
+      imageUrl: "https://example.com/image.png",
+    };
+
+    await updateEvent("event/with spaces", payload);
+
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      "/api/events/event%2Fwith%20spaces",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
     );
   });
 

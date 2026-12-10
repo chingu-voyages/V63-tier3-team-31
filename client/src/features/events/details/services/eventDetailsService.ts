@@ -6,6 +6,7 @@ import type {
   EventAttendee,
   EventDetailsResponse,
 } from "../types";
+import type { CreateEventPayload, CreateEventResponse } from "../../types";
 
 export function createEventAttendee(
   id: string,
@@ -34,6 +35,17 @@ export function checkInEventAttendee(
 export function deleteEvent(id: string): Promise<void> {
   return apiFetch<void>(`/api/events/${encodeURIComponent(id)}`, {
     method: "DELETE",
+  });
+}
+
+export function updateEvent(
+  id: string,
+  payload: CreateEventPayload,
+): Promise<CreateEventResponse> {
+  return apiFetch<CreateEventResponse>(`/api/events/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
   });
 }
 

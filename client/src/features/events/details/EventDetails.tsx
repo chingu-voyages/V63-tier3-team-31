@@ -11,6 +11,7 @@ import EventDetailsLoading from "./components/EventDetailsLoading";
 import EventMetrics from "./components/EventMetrics";
 import EventOverviewCard from "./components/EventOverviewCard";
 import DeleteEventDialog from "./components/DeleteEventDialog";
+import CreateEventModal from "../components/CreateEventModal";
 import { useDeleteEvent } from "./hooks/useDeleteEvent";
 import { useEventDetails } from "./hooks/useEventDetailsQueries";
 
@@ -23,6 +24,7 @@ export default function EventDetails() {
   const hasHandledUnauthorized = useRef(false);
   const navigate = useNavigate();
   const deleteEvent = useDeleteEvent();
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deleteError, setDeleteError] = useState("");
 
@@ -121,6 +123,11 @@ export default function EventDetails() {
       <EventOverviewCard
         key={`event-overview-${event.id}`}
         event={event}
+        onEdit={
+          event.userId === user?.id
+            ? () => setIsEditModalOpen(true)
+            : undefined
+        }
         onDelete={() => setIsDeleteDialogOpen(true)}
       />
       <EventMetrics event={event} />
@@ -130,6 +137,13 @@ export default function EventDetails() {
         eventId={event.id}
         registeredAttendeeCount={event.registeredAttendeeCount}
       />
+
+      {isEditModalOpen && (
+        <CreateEventModal
+          event={event}
+          onClose={() => setIsEditModalOpen(false)}
+        />
+      )}
 
       {isDeleteDialogOpen && (
         <DeleteEventDialog

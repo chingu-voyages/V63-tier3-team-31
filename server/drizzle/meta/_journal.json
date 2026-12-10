@@ -29,6 +29,13 @@
       "when": 1796754424689,
       "tag": "0003_add_user_password_hash",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796897981513,
+      "tag": "0004_add_event_edited_activity",
+      "breakpoints": true
     }
   ]
 }

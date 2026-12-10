@@ -5,6 +5,7 @@ import { activityLogs } from "../db/schema/activityLogs.js";
 import { attendees } from "../db/schema/attendees.js";
 import { events } from "../db/schema/events.js";
 import type { NewAttendeeInput } from "../validators/createAttendee.validator.js";
+import type { EditAttendeeInput } from "../validators/editAttendee.validator.js";
 import type { NewEventInput } from "../validators/createEvent.validator.js";
 
 export async function loadEventDetails(db: Db, userId: string, eventId: string) {
@@ -167,6 +168,75 @@ export async function createAttendee(
       });
 
       return { kind: "created", attendee };
+    });
+  } catch (error) {
+    if (isDuplicateAttendeeConstraint(error)) return { kind: "duplicate" };
+    throw error;
+  }
+}
+
+export type EditAttendeeResult =
+  | { kind: "event_not_found" }
+  | { kind: "attendee_not_found" }
+  | { kind: "duplicate" }
+  | { kind: "updated"; attendee: typeof attendees.$inferSelect };
+
+export async function editAttendee(
+  db: Db,
+  userId: string,
+  eventId: string,
+  attendeeId: string,
+  input: EditAttendeeInput,
+): Promise<EditAttendeeResult> {
+  try {
+    return await db.transaction(async (tx) => {
+      const [event] = await tx
+        .select({ id: events.id, name: events.name })
+        .from(events)
+        .where(and(eq(events.id, eventId), eq(events.userId, userId)))
+        .limit(1);
+
+      if (!event) return { kind: "event_not_found" };
+
+      const [existingAttendee] = await tx
+        .select({ id: attendees.id })
+        .from(attendees)
+        .where(
+          and(
+            eq(attendees.id, attendeeId),
+            eq(attendees.eventId, eventId),
+          ),
+        )
+        .limit(1);
+
+      if (!existingAttendee) return { kind: "attendee_not_found" };
+
+      const [attendee] = await tx
+        .update(attendees)
+        .set({
+          name: input.name,
+          email: input.email,
+          promotionalSource: input.promotionalSource,
+        })
+        .where(
+          and(
+            eq(attendees.id, attendeeId),
+            eq(attendees.eventId, eventId),
+          ),
+        )
+        .returning();
+
+      if (!attendee) return { kind: "attendee_not_found" };
+
+      await tx.insert(activityLogs).values({
+        userId,
+        eventId,
+        attendeeId,
+        actionType: "attendee_edited",
+        message: `${attendee.name}'s information was edited for ${event.name}.`,
+      });
+
+      return { kind: "updated", attendee };
     });
   } catch (error) {
     if (isDuplicateAttendeeConstraint(error)) return { kind: "duplicate" };

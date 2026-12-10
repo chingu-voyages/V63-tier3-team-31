@@ -42,6 +42,8 @@ export interface CreateAttendeeInput {
   promotionalSource: AttendeePromotionalSource | null;
 }
 
+export type EditAttendeeInput = CreateAttendeeInput;
+
 export interface EventAttendeesResponse {
   attendees: EventAttendee[];
   pagination: PaginationMeta;

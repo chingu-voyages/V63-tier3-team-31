@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/apiFetch";
 import type {
   CreateAttendeeInput,
+  EditAttendeeInput,
   AttendeeSuggestion,
   EventAttendeesResponse,
   EventAttendee,
@@ -21,6 +22,23 @@ export function createEventAttendee(
     },
   );
 }
+
+export function editEventAttendee(
+  eventId: string,
+  attendeeId: string,
+  input: EditAttendeeInput,
+): Promise<{ message: string; attendee: EventAttendee }> {
+  return apiFetch<{ message: string; attendee: EventAttendee }>(
+    `/api/events/${encodeURIComponent(eventId)}/attendees/${encodeURIComponent(attendeeId)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export const updateEventAttendee = editEventAttendee;
 
 export function checkInEventAttendee(
   eventId: string,

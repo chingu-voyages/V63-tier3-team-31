@@ -28,6 +28,11 @@ export function createEventsRouter(db: Db, options: AuthOptions) {
     requireAuth,
     eventsController.addEventAttendee,
   );
+  router.put(
+    "/:eventId/attendees/:attendeeId",
+    requireAuth,
+    eventsController.editEventAttendee,
+  );
   router.post(
     "/:eventId/attendees/:attendeeId/check-in",
     requireAuth,

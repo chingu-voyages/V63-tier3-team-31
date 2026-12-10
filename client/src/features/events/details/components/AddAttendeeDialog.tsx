@@ -18,9 +18,11 @@ import {
   inputStateClassName,
 } from "@/features/events/components/formFieldStyles";
 import { useAddAttendee } from "../hooks/useAddAttendee";
+import { useEditAttendee } from "../hooks/useEditAttendee";
 import {
   ATTENDEE_PROMOTIONAL_SOURCES,
   type AttendeePromotionalSource,
+  type EventAttendee,
 } from "../types";
 import {
   EMPTY_ADD_ATTENDEE_FORM,
@@ -41,6 +43,7 @@ interface AddAttendeeDialogProps {
   userId: string | null;
   eventId: string;
   onClose: () => void;
+  editingAttendee?: EventAttendee;
 }
 
 function getServerFieldErrors(error: ApiError): AddAttendeeFormErrors {
@@ -63,15 +66,25 @@ export default function AddAttendeeDialog({
   userId,
   eventId,
   onClose,
+  editingAttendee,
 }: AddAttendeeDialogProps) {
-  const [values, setValues] = useState<AddAttendeeFormValues>(
-    EMPTY_ADD_ATTENDEE_FORM,
+  const [values, setValues] = useState<AddAttendeeFormValues>(() =>
+    editingAttendee
+      ? {
+          name: editingAttendee.name,
+          email: editingAttendee.email ?? "",
+          promotionalSource: editingAttendee.promotionalSource ?? "",
+        }
+      : EMPTY_ADD_ATTENDEE_FORM,
   );
   const [errors, setErrors] = useState<AddAttendeeFormErrors>({});
   const [formError, setFormError] = useState("");
   const addAttendee = useAddAttendee(userId, eventId);
+  const editAttendee = useEditAttendee(userId, eventId);
   const { refreshUser } = useAuth();
-  const isSubmitting = addAttendee.isPending;
+  const isSubmitting = editingAttendee
+    ? editAttendee.isPending
+    : addAttendee.isPending;
   const baseId = useId();
   const titleId = `${baseId}-title`;
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -158,11 +171,23 @@ export default function AddAttendeeDialog({
     }
 
     try {
-      await addAttendee.mutateAsync(toCreateAttendeeInput(values));
+      const input = toCreateAttendeeInput(values);
+      if (editingAttendee) {
+        await editAttendee.mutateAsync({
+          attendeeId: editingAttendee.id,
+          input,
+        });
+      } else {
+        await addAttendee.mutateAsync(input);
+      }
       showMessage(
         "success",
-        "Attendee added successfully",
-        "add-attendee-success",
+        editingAttendee
+          ? "Attendee updated successfully"
+          : "Attendee added successfully",
+        editingAttendee
+          ? "edit-attendee-success"
+          : "add-attendee-success",
       );
       onClose();
     } catch (error) {
@@ -185,10 +210,19 @@ export default function AddAttendeeDialog({
         showMessage(
           "error",
           "Your session has expired. Please sign in again.",
-          "add-attendee-error",
+          editingAttendee ? "edit-attendee-error" : "add-attendee-error",
         );
         onClose();
         void refreshUser();
+        return;
+      }
+
+      if (error instanceof ApiError && error.status === 404) {
+        showMessage(
+          "error",
+          "Attendee or event not found",
+          editingAttendee ? "edit-attendee-error" : "add-attendee-error",
+        );
         return;
       }
 
@@ -196,7 +230,11 @@ export default function AddAttendeeDialog({
         error instanceof ApiError && error.status === undefined
           ? CONNECTION_LOST
           : SERVER_ERROR;
-      showMessage("error", message, "add-attendee-error");
+      showMessage(
+        "error",
+        message,
+        editingAttendee ? "edit-attendee-error" : "add-attendee-error",
+      );
     }
   }
 
@@ -234,7 +272,7 @@ export default function AddAttendeeDialog({
         <div className="flex items-center gap-3 border-b border-border px-6 py-4">
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-lg font-semibold text-foreground">
-              Add Attendee
+              {editingAttendee ? "Edit Attendee" : "Add Attendee"}
             </h2>
             <p className="text-xs text-muted-foreground">
               Fields marked with <span className="text-destructive">*</span> are
@@ -245,7 +283,11 @@ export default function AddAttendeeDialog({
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            aria-label="Close add attendee form"
+            aria-label={
+              editingAttendee
+                ? "Close edit attendee form"
+                : "Close add attendee form"
+            }
             className="rounded-md p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
           >
             <X className="size-5" />
@@ -332,7 +374,13 @@ export default function AddAttendeeDialog({
               disabled={isSubmitting}
               className="h-11 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
             >
-              {isSubmitting ? "Adding..." : "Add Attendee"}
+              {isSubmitting
+                ? editingAttendee
+                  ? "Saving..."
+                  : "Adding..."
+                : editingAttendee
+                  ? "Save"
+                  : "Add Attendee"}
             </button>
           </div>
         </form>

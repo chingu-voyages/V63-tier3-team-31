@@ -1,16 +1,20 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/lib/ApiError";
 import { showApiError, showMessage } from "@/lib/showMessage";
 import type {
   AttendeeSuggestion,
+  EventAttendee,
   EventAttendeesResponse,
 } from "../types";
 import { useCheckInAttendee } from "../hooks/useCheckInAttendee";
+import { useUndoCheckInAttendee } from "../hooks/useUndoCheckInAttendee";
 import { useEventAttendees } from "../hooks/useEventDetailsQueries";
 import AddAttendeeDialog from "./AddAttendeeDialog";
 import EventAttendeeSearch from "./EventAttendeeSearch";
 import EventAttendeeCards from "./EventAttendeeCards";
 import EventAttendeeTable from "./EventAttendeeTable";
+import UndoCheckInDialog from "./UndoCheckInDialog";
 import EventAttendeesEmptyState from "./EventAttendeesEmptyState";
 import EventAttendeesLoading from "./EventAttendeesLoading";
 
@@ -29,11 +33,15 @@ export default function EventAttendeesSection({
 }: EventAttendeesSectionProps) {
   const queryClient = useQueryClient();
   const addAttendeeButtonRef = useRef<HTMLButtonElement>(null);
+  const undoInFlightRef = useRef(false);
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [undoingAttendee, setUndoingAttendee] =
+    useState<EventAttendee | null>(null);
   const [selectedAttendeeId, setSelectedAttendeeId] = useState<string | null>(
     null,
   );
   const checkInMutation = useCheckInAttendee(userId, eventId);
+  const undoCheckInMutation = useUndoCheckInAttendee(userId, eventId);
   const [queryPage, setQueryPage] = useState(1);
   const [desktopPage, setDesktopPage] = useState(1);
   const [mobileVisibleCount, setMobileVisibleCount] = useState(mobilePageStep);
@@ -124,6 +132,62 @@ export default function EventAttendeesSection({
     }
   }
 
+  function requestUndoCheckIn(attendee: EventAttendee) {
+    if (undoInFlightRef.current || undoCheckInMutation.isPending) return;
+    setUndoingAttendee(attendee);
+  }
+
+  async function undoCheckIn() {
+    if (!undoingAttendee || undoInFlightRef.current) return;
+
+    undoInFlightRef.current = true;
+    try {
+      await undoCheckInMutation.mutateAsync(undoingAttendee.id);
+      setUndoingAttendee(null);
+      showMessage(
+        "success",
+        "Attendee check-in undone",
+        "attendee-check-in-undo-success",
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setUndoingAttendee(null);
+        showMessage(
+          "info",
+          "This attendee is already not checked in",
+          "attendee-check-in-undo-conflict",
+        );
+        return;
+      }
+
+      if (error instanceof ApiError && error.status === undefined) {
+        showMessage(
+          "error",
+          "Connection lost. Please try again",
+          "attendee-check-in-undo-error",
+        );
+        return;
+      }
+
+      if (
+        error instanceof ApiError &&
+        typeof error.status === "number" &&
+        error.status >= 500
+      ) {
+        showMessage(
+          "error",
+          "Something went wrong. Please try again",
+          "attendee-check-in-undo-error",
+        );
+        return;
+      }
+
+      showApiError(error, "attendee-check-in-undo-error");
+    } finally {
+      undoInFlightRef.current = false;
+    }
+  }
+
   return (
     <section aria-labelledby="attendees-heading" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -188,6 +252,12 @@ export default function EventAttendeesSection({
                   : null
               }
               onCheckIn={(attendeeId) => void checkIn(attendeeId)}
+              undoingAttendeeId={
+                undoCheckInMutation.isPending
+                  ? undoCheckInMutation.variables ?? null
+                  : null
+              }
+              onUndoCheckIn={requestUndoCheckIn}
             />
           ) : (
             <div className="hidden md:block">
@@ -206,6 +276,12 @@ export default function EventAttendeesSection({
                 : null
             }
             onCheckIn={(attendeeId) => void checkIn(attendeeId)}
+            undoingAttendeeId={
+              undoCheckInMutation.isPending
+                ? undoCheckInMutation.variables ?? null
+                : null
+            }
+            onUndoCheckIn={requestUndoCheckIn}
           />
         </>
       )}
@@ -215,6 +291,16 @@ export default function EventAttendeesSection({
           userId={userId}
           eventId={eventId}
           onClose={closeAddDialog}
+        />
+      )}
+      {undoingAttendee && (
+        <UndoCheckInDialog
+          attendeeName={undoingAttendee.name}
+          isUndoing={undoCheckInMutation.isPending}
+          onConfirm={() => void undoCheckIn()}
+          onClose={() => {
+            if (!undoCheckInMutation.isPending) setUndoingAttendee(null);
+          }}
         />
       )}
     </section>

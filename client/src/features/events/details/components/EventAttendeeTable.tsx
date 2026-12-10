@@ -31,7 +31,9 @@ interface EventAttendeeTableProps {
   isLoadingPage: boolean;
   onPageChange: (page: number) => void;
   checkingInAttendeeId: string | null;
+  undoingAttendeeId: string | null;
   onCheckIn: (attendeeId: string) => void;
+  onUndoCheckIn: (attendee: EventAttendee) => void;
 }
 
 export default function EventAttendeeTable({
@@ -42,7 +44,9 @@ export default function EventAttendeeTable({
   isLoadingPage,
   onPageChange,
   checkingInAttendeeId,
+  undoingAttendeeId,
   onCheckIn,
+  onUndoCheckIn,
 }: EventAttendeeTableProps) {
   return (
     <div className="hidden overflow-hidden rounded-xl border border-border bg-card md:block">
@@ -121,7 +125,9 @@ export default function EventAttendeeTable({
                       attendeeName={attendee.name}
                       checkedIn={attendee.checkedIn}
                       isPending={checkingInAttendeeId === attendee.id}
+                      isUndoPending={undoingAttendeeId === attendee.id}
                       onCheckIn={() => onCheckIn(attendee.id)}
+                      onUndoCheckIn={() => onUndoCheckIn(attendee)}
                     />
                   </td>
                 </tr>

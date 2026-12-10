@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Ticket, UserPlus, Users } from "lucide-react";
+import { CheckCircle2, Ticket, UserPlus, Users } from "lucide-react";
 import type { EventDetailsResponse } from "../types";
 
 interface MetricCardProps {
@@ -66,7 +66,7 @@ export default function EventMetrics({
   event: EventDetailsResponse;
 }) {
   return (
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <MetricCard
         icon={<Users className="size-5" />}
         label="Expected Attendees"
@@ -78,6 +78,13 @@ export default function EventMetrics({
         icon={<UserPlus className="size-5" />}
         label="Registered Attendees"
         value={event.registeredAttendeeCount}
+        note="Real-time"
+        tone="green"
+      />
+      <MetricCard
+        icon={<CheckCircle2 className="size-5" />}
+        label="Confirmed Check-ins"
+        value={event.confirmedCheckInCount}
         note="Real-time"
         tone="green"
       />

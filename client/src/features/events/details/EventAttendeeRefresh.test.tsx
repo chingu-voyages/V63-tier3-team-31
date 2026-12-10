@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/lib/ApiError";
 import EventDetails from "./EventDetails";
 import type {
   EventAttendeesResponse,
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   getEventById: vi.fn(),
   getEventAttendees: vi.fn(),
   createEventAttendee: vi.fn(),
+  undoCheckInEventAttendee: vi.fn(),
   searchEventAttendeeNames: vi.fn(),
   refreshUser: vi.fn(),
   showMessage: vi.fn(),
@@ -23,6 +25,7 @@ vi.mock("./services/eventDetailsService", () => ({
   getEventById: mocks.getEventById,
   getEventAttendees: mocks.getEventAttendees,
   createEventAttendee: mocks.createEventAttendee,
+  undoCheckInEventAttendee: mocks.undoCheckInEventAttendee,
   searchEventAttendeeNames: mocks.searchEventAttendeeNames,
 }));
 
@@ -78,6 +81,11 @@ const addedAttendee: EventAttendee = {
   registeredAt: "2026-12-08T10:00:00.000Z",
   checkedIn: false,
   checkedInAt: null,
+};
+const checkedInAttendee: EventAttendee = {
+  ...addedAttendee,
+  checkedIn: true,
+  checkedInAt: "2026-12-08T11:00:00.000Z",
 };
 
 function attendeesResponse(attendeeList: EventAttendee[]): EventAttendeesResponse {
@@ -158,5 +166,161 @@ describe("EventDetails attendee refresh after adding", () => {
       "Attendee added successfully",
       "add-attendee-success",
     );
+  });
+
+  it("cancels the undo confirmation without sending a request", async () => {
+    mocks.getEventById.mockResolvedValue({
+      ...emptyEvent,
+      confirmedCheckInCount: 1,
+    });
+    mocks.getEventAttendees.mockResolvedValue(
+      attendeesResponse([checkedInAttendee]),
+    );
+    setup();
+
+    fireEvent.click(
+      (await screen.findAllByRole("button", {
+        name: "Undo check-in for Alex Guest",
+      }))[0],
+    );
+    const dialog = screen.getByRole("alertdialog", {
+      name: "Undo attendee check-in?",
+    });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(mocks.undoCheckInEventAttendee).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Checked in")).not.toHaveLength(0);
+  });
+
+  it("updates the attendee and confirmed count after a successful undo", async () => {
+    mocks.getEventById.mockResolvedValue({
+      ...emptyEvent,
+      confirmedCheckInCount: 1,
+    });
+    mocks.getEventAttendees.mockResolvedValue(
+      attendeesResponse([checkedInAttendee]),
+    );
+    mocks.undoCheckInEventAttendee.mockResolvedValue({
+      message: "Attendee check-in undone successfully",
+      attendee: { ...checkedInAttendee, checkedIn: false, checkedInAt: null },
+    });
+    setup();
+
+    fireEvent.click(
+      (await screen.findAllByRole("button", {
+        name: "Undo check-in for Alex Guest",
+      }))[0],
+    );
+    const dialog = screen.getByRole("alertdialog", {
+      name: "Undo attendee check-in?",
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
+
+    expect(await screen.findAllByText("Not checked in")).not.toHaveLength(0);
+    const confirmedMetric = screen.getByText("Confirmed Check-ins").closest("section");
+    expect(confirmedMetric).not.toBeNull();
+    expect(within(confirmedMetric as HTMLElement).getByText("0")).toBeInTheDocument();
+    expect(mocks.undoCheckInEventAttendee).toHaveBeenCalledTimes(1);
+    expect(mocks.undoCheckInEventAttendee).toHaveBeenCalledWith(
+      "event-1",
+      "attendee-1",
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(mocks.showMessage).toHaveBeenCalledWith(
+      "success",
+      "Attendee check-in undone",
+      "attendee-check-in-undo-success",
+    );
+  });
+
+  it("disables the confirmation and prevents duplicate undo requests", async () => {
+    mocks.getEventById.mockResolvedValue({
+      ...emptyEvent,
+      confirmedCheckInCount: 1,
+    });
+    mocks.getEventAttendees.mockResolvedValue(
+      attendeesResponse([checkedInAttendee]),
+    );
+    let finishUndo!: (response: {
+      message: string;
+      attendee: EventAttendee;
+    }) => void;
+    mocks.undoCheckInEventAttendee.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishUndo = resolve;
+        }),
+    );
+    setup();
+
+    fireEvent.click(
+      (await screen.findAllByRole("button", {
+        name: "Undo check-in for Alex Guest",
+      }))[0],
+    );
+    const dialog = screen.getByRole("alertdialog", {
+      name: "Undo attendee check-in?",
+    });
+    const undoButton = within(dialog).getByRole("button", { name: "Undo" });
+    fireEvent.click(undoButton);
+
+    await waitFor(() => expect(undoButton).toBeDisabled());
+    fireEvent.click(undoButton);
+    expect(mocks.undoCheckInEventAttendee).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishUndo({
+        message: "Attendee check-in undone successfully",
+        attendee: { ...checkedInAttendee, checkedIn: false, checkedInAt: null },
+      });
+    });
+    expect(await screen.findAllByText("Not checked in")).not.toHaveLength(0);
+  });
+
+  it.each([
+    [
+      "network failure",
+      new ApiError("Connection lost. Please try again"),
+      "Connection lost. Please try again",
+    ],
+    [
+      "server failure",
+      new ApiError("Something went wrong. Please try again", 500),
+      "Something went wrong. Please try again",
+    ],
+  ])("preserves checked-in state after a %s", async (_label, error, message) => {
+    mocks.getEventById.mockResolvedValue({
+      ...emptyEvent,
+      confirmedCheckInCount: 1,
+    });
+    mocks.getEventAttendees.mockResolvedValue(
+      attendeesResponse([checkedInAttendee]),
+    );
+    mocks.undoCheckInEventAttendee.mockRejectedValue(error);
+    setup();
+
+    fireEvent.click(
+      (await screen.findAllByRole("button", {
+        name: "Undo check-in for Alex Guest",
+      }))[0],
+    );
+    const dialog = screen.getByRole("alertdialog", {
+      name: "Undo attendee check-in?",
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
+
+    await waitFor(() =>
+      expect(mocks.showMessage).toHaveBeenCalledWith(
+        "error",
+        message,
+        "attendee-check-in-undo-error",
+      ),
+    );
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getAllByText("Checked in")).not.toHaveLength(0);
+    const confirmedMetric = screen.getByText("Confirmed Check-ins").closest("section");
+    expect(within(confirmedMetric as HTMLElement).getByText("1")).toBeInTheDocument();
   });
 });

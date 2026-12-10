@@ -32,6 +32,16 @@ export function checkInEventAttendee(
   );
 }
 
+export function undoCheckInEventAttendee(
+  eventId: string,
+  attendeeId: string,
+): Promise<{ message: string; attendee: EventAttendee }> {
+  return apiFetch<{ message: string; attendee: EventAttendee }>(
+    `/api/events/${encodeURIComponent(eventId)}/attendees/${encodeURIComponent(attendeeId)}/check-in`,
+    { method: "DELETE" },
+  );
+}
+
 export function deleteEvent(id: string): Promise<void> {
   return apiFetch<void>(`/api/events/${encodeURIComponent(id)}`, {
     method: "DELETE",

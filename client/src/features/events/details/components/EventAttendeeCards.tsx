@@ -17,7 +17,9 @@ interface EventAttendeeCardsProps {
   isLoadingMore: boolean;
   onLoadMore: () => void;
   checkingInAttendeeId: string | null;
+  undoingAttendeeId: string | null;
   onCheckIn: (attendeeId: string) => void;
+  onUndoCheckIn: (attendee: EventAttendee) => void;
 }
 
 export default function EventAttendeeCards({
@@ -27,7 +29,9 @@ export default function EventAttendeeCards({
   isLoadingMore,
   onLoadMore,
   checkingInAttendeeId,
+  undoingAttendeeId,
   onCheckIn,
+  onUndoCheckIn,
 }: EventAttendeeCardsProps) {
   return (
     <div className="space-y-2 md:hidden">
@@ -93,7 +97,9 @@ export default function EventAttendeeCards({
               attendeeName={attendee.name}
               checkedIn={attendee.checkedIn}
               isPending={checkingInAttendeeId === attendee.id}
+              isUndoPending={undoingAttendeeId === attendee.id}
               onCheckIn={() => onCheckIn(attendee.id)}
+              onUndoCheckIn={() => onUndoCheckIn(attendee)}
             />
           </div>
         </article>

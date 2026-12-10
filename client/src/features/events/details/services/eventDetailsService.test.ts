@@ -8,6 +8,7 @@ import {
   getEventAttendees,
   getEventById,
   searchEventAttendeeNames,
+  undoCheckInEventAttendee,
   updateEvent,
 } from "./eventDetailsService";
 
@@ -63,6 +64,17 @@ describe("eventDetailsService", () => {
     expect(mockedApiFetch).toHaveBeenCalledWith(
       "/api/events/event%2F1/attendees/attendee%2F1/check-in",
       { method: "POST" },
+    );
+  });
+
+  it("requests to undo an attendee check-in using DELETE", async () => {
+    mockedApiFetch.mockResolvedValue({ attendee: {} });
+
+    await undoCheckInEventAttendee("event/1", "attendee/1");
+
+    expect(mockedApiFetch).toHaveBeenCalledWith(
+      "/api/events/event%2F1/attendees/attendee%2F1/check-in",
+      { method: "DELETE" },
     );
   });
 

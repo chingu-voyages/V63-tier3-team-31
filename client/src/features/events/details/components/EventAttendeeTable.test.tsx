@@ -20,9 +20,12 @@ function renderTable(
   item = attendee,
   onCheckIn = vi.fn(),
   checkingInAttendeeId: string | null = null,
+  onUndoCheckIn = vi.fn(),
+  undoingAttendeeId: string | null = null,
 ) {
   return {
     onCheckIn,
+    onUndoCheckIn,
     ...render(
       <EventAttendeeTable
         attendees={[item]}
@@ -32,7 +35,9 @@ function renderTable(
         isLoadingPage={false}
         onPageChange={vi.fn()}
         checkingInAttendeeId={checkingInAttendeeId}
+        undoingAttendeeId={undoingAttendeeId}
         onCheckIn={onCheckIn}
+        onUndoCheckIn={onUndoCheckIn}
       />,
     ),
   };
@@ -68,12 +73,38 @@ describe("EventAttendeeTable", () => {
     );
   });
 
-  it("shows checked-in status and does not allow checking in twice", () => {
-    renderTable({ ...attendee, checkedIn: true, checkedInAt: "2026-12-01T11:00:00.000Z" });
+  it("offers an undo action for checked-in attendees", () => {
+    const onUndoCheckIn = vi.fn();
+    renderTable(
+      { ...attendee, checkedIn: true, checkedInAt: "2026-12-01T11:00:00.000Z" },
+      vi.fn(),
+      null,
+      onUndoCheckIn,
+    );
 
     expect(screen.getByText("Checked in", { selector: "span" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Alex A Very Long Attendee Name is checked in" }),
-    ).toBeDisabled();
+    const undoButton = screen.getByRole("button", {
+      name: "Undo check-in for Alex A Very Long Attendee Name",
+    });
+    expect(undoButton).toHaveTextContent("Undo Check-in");
+    fireEvent.click(undoButton);
+    expect(onUndoCheckIn).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "attendee-1" }),
+    );
+  });
+
+  it("disables the undo action while an undo request is pending", () => {
+    renderTable(
+      { ...attendee, checkedIn: true, checkedInAt: "2026-12-01T11:00:00.000Z" },
+      vi.fn(),
+      null,
+      vi.fn(),
+      attendee.id,
+    );
+
+    expect(screen.getByRole("button", { name: /Undo check-in for/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Undo check-in for/ })).toHaveTextContent(
+      "Undoing...",
+    );
   });
 });

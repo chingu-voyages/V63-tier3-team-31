@@ -33,6 +33,11 @@ export function createEventsRouter(db: Db, options: AuthOptions) {
     requireAuth,
     eventsController.checkInEventAttendee,
   );
+  router.delete(
+    "/:eventId/attendees/:attendeeId/check-in",
+    requireAuth,
+    eventsController.undoCheckInEventAttendee,
+  );
   router.get("/:eventId", requireAuth, eventsController.getEventDetails);
 
   router.get("/", dashboard.getEvents);

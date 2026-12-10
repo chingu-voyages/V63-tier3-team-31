@@ -27,7 +27,9 @@ describe("EventAttendeeCards", () => {
         isLoadingMore={false}
         onLoadMore={vi.fn()}
         checkingInAttendeeId={null}
+        undoingAttendeeId={null}
         onCheckIn={onCheckIn}
+        onUndoCheckIn={vi.fn()}
       />,
     );
 
@@ -43,7 +45,8 @@ describe("EventAttendeeCards", () => {
     expect(onCheckIn).toHaveBeenCalledWith("attendee-1");
   });
 
-  it("disables the check-in action for an attendee who is already checked in", () => {
+  it("offers an undo check-in action for an attendee who is checked in", () => {
+    const onUndoCheckIn = vi.fn();
     render(
       <EventAttendeeCards
         attendees={[
@@ -58,15 +61,20 @@ describe("EventAttendeeCards", () => {
         isLoadingMore={false}
         onLoadMore={vi.fn()}
         checkingInAttendeeId={null}
+        undoingAttendeeId={null}
         onCheckIn={vi.fn()}
+        onUndoCheckIn={onUndoCheckIn}
       />,
     );
 
     expect(screen.getByText("Checked in", { selector: "dd" })).toBeInTheDocument();
-    expect(
+    fireEvent.click(
       screen.getByRole("button", {
-        name: "Alex A Very Long Attendee Name is checked in",
+        name: "Undo check-in for Alex A Very Long Attendee Name",
       }),
-    ).toBeDisabled();
+    );
+    expect(onUndoCheckIn).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "attendee-1" }),
+    );
   });
 });

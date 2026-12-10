@@ -89,7 +89,7 @@ test("creates a valid event with a local image, shows success, closes, and saves
   await dialog.getByLabel("End Time").fill("12:00");
   await dialog.getByLabel("Expected Attendees").fill("75");
   await dialog.getByLabel("Ticket Price").fill("12.50");
-  await dialog.getByLabel("Event Status").selectOption("upcoming");
+  await dialog.getByLabel("Event Type").selectOption("physical");
   await dialog
     .getByLabel("Event Description")
     .fill("A valid event created by the E2E suite.");
@@ -117,6 +117,50 @@ test("creates a valid event with a local image, shows success, closes, and saves
         name: eventName,
         venue,
         imageUrl: TEST_IMAGE_URL,
+      }),
+    ]),
+  );
+});
+
+test("creates a virtual event without a venue, and has no status field", async ({
+  authenticatedUser,
+  page,
+}) => {
+  expect(authenticatedUser.accountType).toBe("guest");
+  await page.route(TEST_IMAGE_URL, (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: TEST_IMAGE_BYTES }),
+  );
+
+  const dialog = await openDashboardAndCreateEvent(page);
+  await expect(dialog.getByLabel("Event Status")).toHaveCount(0);
+  await expect(dialog.getByLabel("Event Type")).toHaveValue("physical");
+
+  await dialog.getByLabel("Event Name").fill("E2E Virtual Event");
+  await dialog.getByLabel("Event Type").selectOption("virtual");
+  await dialog.getByLabel("Event Date").fill(futureDate(3));
+  await dialog.getByLabel("Start Time").fill("09:00");
+  await dialog.getByLabel("End Time").fill("10:00");
+  await dialog.getByLabel("Expected Attendees").fill("20");
+  await dialog.getByLabel("Ticket Price").fill("0");
+  await dialog.getByLabel("Event Description").fill("An online session.");
+  await dialog.getByLabel("Event Image URL").fill(TEST_IMAGE_URL);
+  await dialog.getByRole("button", { name: "Create Event", exact: true }).click();
+
+  await expect(page.getByText("Event created successfully")).toBeVisible();
+
+  const response = await page.request.get(
+    new URL("/api/events", page.url()).toString(),
+  );
+  const payload = (await response.json()) as {
+    events: { name: string; eventType: string; venue: string | null; status: string }[];
+  };
+  expect(payload.events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        name: "E2E Virtual Event",
+        eventType: "virtual",
+        venue: null,
+        status: "upcoming",
       }),
     ]),
   );

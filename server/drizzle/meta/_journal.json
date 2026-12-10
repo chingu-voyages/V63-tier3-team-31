@@ -36,6 +36,13 @@
       "when": 1796897981513,
       "tag": "0004_add_event_edited_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796902736445,
+      "tag": "0005_magenta_goliath",
+      "breakpoints": true
     }
   ]
 }

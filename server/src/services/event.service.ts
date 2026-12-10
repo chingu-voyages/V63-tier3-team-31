@@ -236,6 +236,65 @@ export async function checkInAttendee(
   });
 }
 
+export type UndoCheckInAttendeeResult =
+  | { kind: "event_not_found" }
+  | { kind: "attendee_not_found" }
+  | { kind: "already_not_checked_in" }
+  | { kind: "undone"; attendee: typeof attendees.$inferSelect };
+
+export async function undoCheckInAttendee(
+  db: Db,
+  userId: string,
+  eventId: string,
+  attendeeId: string,
+): Promise<UndoCheckInAttendeeResult> {
+  return db.transaction(async (tx) => {
+    const [event] = await tx
+      .select({ id: events.id, name: events.name })
+      .from(events)
+      .where(and(eq(events.id, eventId), eq(events.userId, userId)))
+      .limit(1);
+
+    if (!event) return { kind: "event_not_found" };
+
+    const [attendee] = await tx
+      .update(attendees)
+      .set({ checkedIn: false, checkedInAt: null })
+      .where(
+        and(
+          eq(attendees.id, attendeeId),
+          eq(attendees.eventId, eventId),
+          eq(attendees.checkedIn, true),
+        ),
+      )
+      .returning();
+
+    if (!attendee) {
+      const [existingAttendee] = await tx
+        .select({ id: attendees.id })
+        .from(attendees)
+        .where(
+          and(eq(attendees.id, attendeeId), eq(attendees.eventId, eventId)),
+        )
+        .limit(1);
+
+      return existingAttendee
+        ? { kind: "already_not_checked_in" }
+        : { kind: "attendee_not_found" };
+    }
+
+    await tx.insert(activityLogs).values({
+      userId,
+      eventId,
+      attendeeId,
+      actionType: "attendee_check_in_undone",
+      message: `${attendee.name}'s check-in to ${event.name} was undone.`,
+    });
+
+    return { kind: "undone", attendee };
+  });
+}
+
 /** Creates a Host's Event and records it in their recent activity, in one transaction. */
 export async function createEvent(db: Db, userId: string, input: NewEventInput) {
   return db.transaction(async (tx) => {

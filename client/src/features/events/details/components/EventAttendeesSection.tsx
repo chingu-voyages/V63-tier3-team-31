@@ -37,6 +37,8 @@ export default function EventAttendeesSection({
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [undoingAttendee, setUndoingAttendee] =
     useState<EventAttendee | null>(null);
+  const [editingAttendee, setEditingAttendee] =
+    useState<EventAttendee | null>(null);
   const [selectedAttendeeId, setSelectedAttendeeId] = useState<string | null>(
     null,
   );
@@ -109,7 +111,13 @@ export default function EventAttendeesSection({
 
   function closeAddDialog() {
     setIsAddDialogOpen(false);
+    setEditingAttendee(null);
     requestAnimationFrame(() => addAttendeeButtonRef.current?.focus());
+  }
+
+  function openEditDialog(attendee: EventAttendee) {
+    setEditingAttendee(attendee);
+    setIsAddDialogOpen(true);
   }
 
   function handleSearchSelection(attendee: AttendeeSuggestion | null) {
@@ -205,7 +213,10 @@ export default function EventAttendeesSection({
         <button
           ref={addAttendeeButtonRef}
           type="button"
-          onClick={() => setIsAddDialogOpen(true)}
+          onClick={() => {
+            setEditingAttendee(null);
+            setIsAddDialogOpen(true);
+          }}
           className="h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         >
           Add Attendee
@@ -258,6 +269,7 @@ export default function EventAttendeesSection({
                   : null
               }
               onUndoCheckIn={requestUndoCheckIn}
+              onEdit={openEditDialog}
             />
           ) : (
             <div className="hidden md:block">
@@ -282,6 +294,7 @@ export default function EventAttendeesSection({
                 : null
             }
             onUndoCheckIn={requestUndoCheckIn}
+            onEdit={openEditDialog}
           />
         </>
       )}
@@ -291,6 +304,7 @@ export default function EventAttendeesSection({
           userId={userId}
           eventId={eventId}
           onClose={closeAddDialog}
+          editingAttendee={editingAttendee ?? undefined}
         />
       )}
       {undoingAttendee && (

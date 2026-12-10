@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import type { EventAttendee } from "../types";
 import AttendeeCheckInControl from "./AttendeeCheckInControl";
 
@@ -34,6 +34,7 @@ interface EventAttendeeTableProps {
   undoingAttendeeId: string | null;
   onCheckIn: (attendeeId: string) => void;
   onUndoCheckIn: (attendee: EventAttendee) => void;
+  onEdit?: (attendee: EventAttendee) => void;
 }
 
 export default function EventAttendeeTable({
@@ -47,12 +48,13 @@ export default function EventAttendeeTable({
   undoingAttendeeId,
   onCheckIn,
   onUndoCheckIn,
+  onEdit,
 }: EventAttendeeTableProps) {
   return (
     <div className="hidden overflow-hidden rounded-xl border border-border bg-card md:block">
       {isLoadingPage ? (
         <div className="overflow-x-auto">
-          <div className="min-w-[1050px] animate-pulse space-y-3 p-5">
+          <div className="min-w-262.5 animate-pulse space-y-3 p-5">
             {Array.from({ length: 6 }, (_, index) => (
               <div key={index} className="h-5 rounded bg-muted" />
             ))}
@@ -60,7 +62,7 @@ export default function EventAttendeeTable({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1050px] table-fixed text-left text-sm">
+          <table className="w-full min-w-262.5 table-fixed text-left text-sm">
             <colgroup>
               <col className="w-[15%]" />
               <col className="w-[19%]" />
@@ -83,7 +85,7 @@ export default function EventAttendeeTable({
             </thead>
             <tbody>
               {attendees.map((attendee) => (
-                <tr key={attendee.id} className="border-t border-border">
+                <tr key={attendee.id} className="group border-t border-border">
                   <td className="px-4 py-3.5">
                     <span
                       title={attendee.name}
@@ -121,14 +123,27 @@ export default function EventAttendeeTable({
                     </span>
                   </td>
                   <td className="px-4 py-3.5">
-                    <AttendeeCheckInControl
-                      attendeeName={attendee.name}
-                      checkedIn={attendee.checkedIn}
-                      isPending={checkingInAttendeeId === attendee.id}
-                      isUndoPending={undoingAttendeeId === attendee.id}
-                      onCheckIn={() => onCheckIn(attendee.id)}
-                      onUndoCheckIn={() => onUndoCheckIn(attendee)}
-                    />
+                    <div className="flex items-center justify-start gap-2">
+                      <AttendeeCheckInControl
+                        attendeeName={attendee.name}
+                        checkedIn={attendee.checkedIn}
+                        isPending={checkingInAttendeeId === attendee.id}
+                        isUndoPending={undoingAttendeeId === attendee.id}
+                        onCheckIn={() => onCheckIn(attendee.id)}
+                        onUndoCheckIn={() => onUndoCheckIn(attendee)}
+                      />
+                      {onEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(attendee)}
+                          aria-label={`Edit ${attendee.name}`}
+                          title={`Edit ${attendee.name}`}
+                          className="flex size-9 items-center justify-center rounded-lg border border-border text-muted-foreground opacity-0 transition hover:bg-muted hover:text-foreground focus:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 group-hover:opacity-100"
+                        >
+                          <Pencil aria-hidden="true" className="size-4" />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

@@ -3,11 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/ApiError";
+import type { EventAttendee } from "../types";
 import AddAttendeeDialog from "./AddAttendeeDialog";
 
 const mocks = vi.hoisted(() => ({
   addMutateAsync: vi.fn(),
   addIsPending: false,
+  editMutateAsync: vi.fn(),
+  editIsPending: false,
   refreshUser: vi.fn(),
   showMessage: vi.fn(),
 }));
@@ -19,6 +22,13 @@ vi.mock("../hooks/useAddAttendee", () => ({
   }),
 }));
 
+vi.mock("../hooks/useEditAttendee", () => ({
+  useEditAttendee: () => ({
+    mutateAsync: mocks.editMutateAsync,
+    isPending: mocks.editIsPending,
+  }),
+}));
+
 vi.mock("@/features/auth/context/AuthContext", () => ({
   useAuth: () => ({ refreshUser: mocks.refreshUser }),
 }));
@@ -27,7 +37,7 @@ vi.mock("@/lib/showMessage", () => ({
   showMessage: mocks.showMessage,
 }));
 
-function renderDialog(onClose = vi.fn()) {
+function renderDialog(onClose = vi.fn(), editingAttendee?: EventAttendee) {
   const queryClient = new QueryClient();
   render(
     <QueryClientProvider client={queryClient}>
@@ -35,6 +45,7 @@ function renderDialog(onClose = vi.fn()) {
         userId="user-1"
         eventId="event-1"
         onClose={onClose}
+        editingAttendee={editingAttendee}
       />
     </QueryClientProvider>,
   );
@@ -54,6 +65,7 @@ describe("AddAttendeeDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.addIsPending = false;
+    mocks.editIsPending = false;
   });
 
   it("shows inline required and email validation errors", () => {
@@ -102,6 +114,64 @@ describe("AddAttendeeDialog", () => {
       "success",
       "Attendee added successfully",
       "add-attendee-success",
+    );
+  });
+
+  it("prefills edit mode and submits trimmed attendee details", async () => {
+    mocks.editMutateAsync.mockResolvedValue({
+      message: "Attendee updated successfully",
+      attendee: {},
+    });
+    const attendee: EventAttendee = {
+      id: "attendee-1",
+      eventId: "event-1",
+      name: "Alex Guest",
+      email: "alex@example.com",
+      promotionalSource: "Referral",
+      registrationId: "REG-001",
+      registeredAt: "2026-12-01T10:00:00.000Z",
+      checkedIn: true,
+      checkedInAt: "2026-12-01T11:00:00.000Z",
+    };
+    const onClose = vi.fn();
+    renderDialog(onClose, attendee);
+
+    expect(screen.getByRole("heading", { name: "Edit Attendee" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Name/ })).toHaveValue("Alex Guest");
+    expect(screen.getByRole("textbox", { name: /Email address/ })).toHaveValue(
+      "alex@example.com",
+    );
+    expect(screen.getByRole("combobox", { name: /Promotional source/ })).toHaveValue(
+      "Referral",
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: /Name/ }), {
+      target: { value: "  Jordan Smith  " },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /Email address/ }), {
+      target: { value: "  JORDAN@example.com " },
+    });
+    fireEvent.change(
+      screen.getByRole("combobox", { name: /Promotional source/ }),
+      { target: { value: "" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(mocks.editMutateAsync).toHaveBeenCalledWith({
+        attendeeId: "attendee-1",
+        input: {
+          name: "Jordan Smith",
+          email: "jordan@example.com",
+          promotionalSource: null,
+        },
+      });
+      expect(onClose).toHaveBeenCalledOnce();
+    });
+    expect(mocks.showMessage).toHaveBeenCalledWith(
+      "success",
+      "Attendee updated successfully",
+      "edit-attendee-success",
     );
   });
 

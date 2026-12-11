@@ -62,6 +62,9 @@ export interface EventResponse {
   currency: string;
   registrationLink: string | null;
   imageUrl: string | null;
+  /** Set only by the Host cancelling the Event. */
+  isCancelled: boolean;
+  /** Derived by the server: "cancelled" if cancelled, otherwise from startAt/endAt. */
   status: DashboardEvent["status"];
   createdAt: string;
   updatedAt: string;

@@ -54,7 +54,7 @@ describe("calculateEventStatus", () => {
   const endAt = new Date("2026-12-03T15:00:00.000Z");
 
   it("calculates upcoming, ongoing, and completed status at the event boundaries", () => {
-    const event = { status: "upcoming" as const, startAt, endAt };
+    const event = { isCancelled: false, startAt, endAt };
 
     expect(
       calculateEventStatus(event, new Date("2026-12-03T12:59:59.999Z")),
@@ -66,7 +66,7 @@ describe("calculateEventStatus", () => {
   it("preserves cancelled status regardless of the event dates", () => {
     expect(
       calculateEventStatus(
-        { status: "cancelled", startAt, endAt },
+        { isCancelled: true, startAt, endAt },
         new Date("2026-12-03T14:00:00.000Z"),
       ),
     ).toBe("cancelled");
@@ -76,7 +76,7 @@ describe("calculateEventStatus", () => {
 describe("GET /api/events/:eventId", () => {
   it("returns event details with calculated status and current attendee metrics", async () => {
     const { browser, userId } = await signIn();
-    const event = await addEvent(userId, { status: "completed" });
+    const event = await addEvent(userId);
 
     await testDb.db.insert(attendees).values([
       {

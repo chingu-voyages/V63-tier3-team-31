@@ -4,6 +4,7 @@ import {
   uuid,
   varchar,
   text,
+  boolean,
   integer,
   numeric,
   timestamp,
@@ -17,13 +18,6 @@ import { users } from "./users.js";
 export const eventTypeEnum = pgEnum("event_type", [
   "physical",
   "virtual",
-]);
-
-export const eventStatusEnum = pgEnum("event_status", [
-  "upcoming",
-  "ongoing",
-  "completed",
-  "cancelled",
 ]);
 
 export const events = pgTable(
@@ -62,9 +56,11 @@ export const events = pgTable(
     /** Image shown next to the Event. Required by the API; nullable so older rows stay valid. */
     imageUrl: varchar("image_url", { length: 2048 }),
 
-    status: eventStatusEnum("status")
-      .notNull()
-      .default("upcoming"),
+    /**
+     * The only status a Host sets. Upcoming/ongoing/completed are derived from
+     * startAt/endAt when the Event is sent to the client (see helper/eventStatus).
+     */
+    isCancelled: boolean("is_cancelled").notNull().default(false),
 
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()

@@ -43,19 +43,16 @@ test("shows event summaries, current/upcoming events, and attendee activity", as
   const now = Date.now();
   const ongoing = await createEvent({
     name: "Dashboard Ongoing Event",
-    status: "ongoing",
     startAt: new Date(now - HOUR),
     endAt: new Date(now + HOUR),
   });
   await createEvent({
     name: "Dashboard Upcoming Event",
-    status: "upcoming",
     startAt: new Date(now + DAY),
     endAt: new Date(now + DAY + HOUR),
   });
   await createEvent({
     name: "Dashboard Completed Event",
-    status: "completed",
     startAt: new Date(now - 2 * DAY),
     endAt: new Date(now - 2 * DAY + HOUR),
   });

@@ -46,6 +46,7 @@ const event = {
   currency: "USD",
   registrationLink: "https://example.com/register",
   imageUrl: "https://example.com/launch.png",
+  isCancelled: false,
   status: "upcoming" as const,
   createdAt: "2026-12-01T10:00:00.000Z",
   updatedAt: "2026-12-01T10:00:00.000Z",
@@ -109,7 +110,7 @@ describe("CreateEventModal", () => {
       /end time/i,
       /expected attendees/i,
       /ticket price/i,
-      /event status/i,
+      /event type/i,
       /event description/i,
       /event image url/i,
     ];
@@ -120,16 +121,21 @@ describe("CreateEventModal", () => {
     expect(screen.getByText("(optional)")).toBeInTheDocument();
   });
 
-  it("offers the four statuses in a dropdown", () => {
+  it("offers physical and virtual event types, and no status field", () => {
     renderModal();
 
-    const options = Array.from(field(/event status/i).querySelectorAll("option:not([disabled])"));
-    expect(options.map((o) => o.textContent)).toEqual([
-      "Upcoming",
-      "Ongoing",
-      "Completed",
-      "Cancelled",
-    ]);
+    const options = Array.from(field(/event type/i).querySelectorAll("option"));
+    expect(options.map((o) => o.textContent)).toEqual(["Physical", "Virtual"]);
+    expect(field(/event type/i)).toHaveValue("physical");
+    expect(screen.queryByLabelText(/event status/i)).not.toBeInTheDocument();
+  });
+
+  it("makes the venue optional for a virtual event", () => {
+    renderModal();
+
+    type(/event type/i, "virtual");
+
+    expect(field(/event venue/i)).toHaveAttribute("aria-required", "false");
   });
 
   it("shows 'This is a required field' next to each blank field and does not submit", () => {
@@ -205,7 +211,6 @@ describe("CreateEventModal", () => {
       endAt: new Date("2026-12-10T21:00").toISOString(),
       expectedAttendance: 120,
       ticketPrice: "15.50",
-      status: "upcoming",
       description: "Celebrating our launch.",
       imageUrl: "https://example.com/launch.png",
     });

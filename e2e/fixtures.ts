@@ -18,6 +18,7 @@ export type E2EEvent = {
   currency: string;
   registrationLink: string | null;
   imageUrl: string | null;
+  isCancelled: boolean;
   status: EventStatus;
   createdAt: string;
   updatedAt: string;
@@ -32,7 +33,6 @@ type CreateEventBody = {
   endAt: string;
   expectedAttendance: number;
   ticketPrice: string | number;
-  status: EventStatus;
   registrationLink: string | null;
   imageUrl: string;
 };
@@ -40,6 +40,8 @@ type CreateEventBody = {
 export type CreateEventOverrides = Partial<Omit<CreateEventBody, "startAt" | "endAt">> & {
   startAt?: string | Date;
   endAt?: string | Date;
+  /** Cancels the Event right after creating it (it must not have ended yet). */
+  cancelled?: boolean;
 };
 
 export type E2EAttendee = {
@@ -149,7 +151,6 @@ function defaultEventBody(): CreateEventBody {
     endAt: endAt.toISOString(),
     expectedAttendance: 50,
     ticketPrice: "10.00",
-    status: "upcoming",
     registrationLink: "https://example.com/register",
     imageUrl: "https://example.com/event.png",
   };
@@ -219,7 +220,7 @@ export const test = base.extend<TestFixtures>({
 
     const apiURL = new URL("/api/events", baseURL).toString();
 
-    await use(async (overrides = {}) => {
+    await use(async ({ cancelled = false, ...overrides } = {}) => {
       const defaults = defaultEventBody();
       const body: CreateEventBody = {
         ...defaults,
@@ -248,6 +249,25 @@ export const test = base.extend<TestFixtures>({
 
       if (payload.event.userId !== authenticatedUser.id) {
         throw new Error("Created event does not belong to the authenticated test user");
+      }
+
+      if (cancelled) {
+        const cancelResponse = await context.request.patch(
+          `${apiURL}/${payload.event.id}/cancel`,
+        );
+        const cancelPayload: unknown = await cancelResponse.json().catch(() => null);
+        if (
+          !cancelResponse.ok() ||
+          typeof cancelPayload !== "object" ||
+          cancelPayload === null ||
+          !("event" in cancelPayload) ||
+          !isE2EEvent(cancelPayload.event)
+        ) {
+          throw new Error(
+            `Could not cancel the test event (${cancelResponse.status()}): ${JSON.stringify(cancelPayload)}`,
+          );
+        }
+        return cancelPayload.event;
       }
 
       return payload.event;

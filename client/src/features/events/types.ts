@@ -12,7 +12,6 @@ export interface CreateEventPayload {
   endAt: string;
   expectedAttendance: number;
   ticketPrice: string;
-  status: EventStatus;
   description: string;
   registrationLink?: string;
   imageUrl: string;

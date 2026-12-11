@@ -25,7 +25,6 @@ const validEvent = {
   endAt: "2026-12-10T21:00:00.000Z",
   expectedAttendance: 120,
   ticketPrice: 15.5,
-  status: "upcoming",
   description: "Celebrating our product launch with the community.",
   imageUrl: "https://example.com/launch.png",
 };

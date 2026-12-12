@@ -280,7 +280,6 @@ export default function AuthModal({
                                 placeholder="••••••••"
                                 value={confirmPassword}
                                 onChange={(e) => setConfirmPassword(e.target.value)}
-                                onPaste={(e) => e.preventDefault()}
                                 required
                                 aria-invalid={Boolean(fieldErrors.confirmPassword)}
                                 aria-describedby={fieldErrors.confirmPassword ? "auth-confirm-password-error" : undefined}

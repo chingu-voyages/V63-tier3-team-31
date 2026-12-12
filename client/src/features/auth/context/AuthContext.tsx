@@ -28,6 +28,10 @@ type AuthContextType = {
   login: (input: Credentials) => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  /** Replaces the signed-in Host after a Settings change, without a loading state. */
+  updateUser: (user: User) => void;
+  /** Forgets the Host locally once the server has already ended their Session (e.g. account deleted). */
+  clearUser: () => void;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(
@@ -84,12 +88,15 @@ export function AuthProvider({
   const signUp = (input: SignUpInput) => signIn(registerUser(input));
   const login = (input: Credentials) => signIn(loginUser(input));
 
-  async function logout() {
-    await logoutUser();
-
+  function clearUser() {
     queryClient.clear();
     setUser(null);
     setStatus("unauthenticated");
+  }
+
+  async function logout() {
+    await logoutUser();
+    clearUser();
   }
 
   return (
@@ -102,6 +109,8 @@ export function AuthProvider({
         login,
         logout,
         refreshUser,
+        updateUser: setUser,
+        clearUser,
       }}
     >
       {children}

@@ -1,5 +1,5 @@
 import { CalendarCheck } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 type LogoProps = {
     showText?: "always" | "never" | "responsive";
@@ -16,9 +16,14 @@ export default function Logo({
         responsive: "hidden sm:inline",
     };
 
+    // Already on the landing page, so a client-side navigation to "/" would
+    // do nothing. Reload the document instead so the logo always resets the page.
+    const isOnLandingPage = useLocation().pathname === "/";
+
     return (
         <Link
             to="/"
+            reloadDocument={isOnLandingPage}
             aria-label="EventSphere AI home"
             className={`inline-flex items-center gap-3 ${className}`}
         >

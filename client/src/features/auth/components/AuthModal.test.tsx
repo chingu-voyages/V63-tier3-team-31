@@ -103,6 +103,15 @@ describe("AuthModal", () => {
     expect(mocks.onSignUp).not.toHaveBeenCalled();
   });
 
+  it("lets users paste into both password fields", () => {
+    renderModal("signup");
+
+    for (const label of [/^password/i, /^confirm password/i]) {
+      const pasteAllowed = fireEvent.paste(screen.getByLabelText(label));
+      expect(pasteAllowed).toBe(true);
+    }
+  });
+
   it("asks for the password confirmation only when signing up", () => {
     renderModal("login");
 

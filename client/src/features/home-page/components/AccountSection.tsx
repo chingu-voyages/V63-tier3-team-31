@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/button";
 import SectionHeading from "./SectionHeading";
 import { Check } from "lucide-react";
+import { useSignUpModal } from "@/features/auth/context/SignUpModalContext";
+import { useGuestLogin } from "@/features/auth/hooks/useGuestLogin";
 
 const plans = [
   {
@@ -14,6 +16,7 @@ const plans = [
       "Check guests in live",
     ],
     buttonText: "Continue as Guest",
+    action: "guest",
     highlighted: false,
   },
   {
@@ -28,11 +31,15 @@ const plans = [
       "Persistent multi-event dashboard",
     ],
     buttonText: "Create Free Account",
+    action: "signup",
     highlighted: true,
   },
-];
+] as const;
 
 export default function AccountSection() {
+  const { openSignUp } = useSignUpModal();
+  const { loginAsGuest, isSubmitting } = useGuestLogin();
+
   return (
     <section className="white-container landing-section">
       <div className="landing-container">
@@ -97,8 +104,12 @@ export default function AccountSection() {
                       ? "default"
                       : "outline"
                   }
+                  disabled={plan.action === "guest" && isSubmitting}
+                  onClick={plan.action === "guest" ? loginAsGuest : openSignUp}
                 >
-                  {plan.buttonText}
+                  {plan.action === "guest" && isSubmitting
+                    ? "Please wait..."
+                    : plan.buttonText}
                 </Button>
               </div>
 

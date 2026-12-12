@@ -71,7 +71,7 @@ describe("POST /api/auth/register", () => {
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
-      user: { id: expect.any(String), accountType: "registered", name: "Anna", email: "anna@example.com" },
+      user: { id: expect.any(String), accountType: "registered", name: "Anna", email: "anna@example.com", avatarUrl: null },
       upgraded: false,
     });
     expect(sessionCookie(res)).toMatch(/HttpOnly/i);
@@ -100,7 +100,7 @@ describe("POST /api/auth/register", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      user: { id: guest.body.user.id, accountType: "registered", name: null, email: "anna@example.com" },
+      user: { id: guest.body.user.id, accountType: "registered", name: null, email: "anna@example.com", avatarUrl: null },
       upgraded: true,
     });
     expect(await testDb.db.select().from(users)).toHaveLength(1);

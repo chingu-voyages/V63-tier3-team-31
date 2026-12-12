@@ -49,6 +49,7 @@ describe("POST /api/auth/guest-login", () => {
         accountType: "guest",
         name: null,
         email: null,
+        avatarUrl: null,
       },
     });
 
@@ -108,6 +109,7 @@ describe("POST /api/auth/guest-login", () => {
       accountType: "registered",
       name: "Anna Smith",
       email: "anna@example.com",
+      avatarUrl: null,
     });
   });
 

@@ -2,6 +2,7 @@ import {
   pgTable,
   uuid,
   varchar,
+  text,
   timestamp,
   pgEnum,
 } from "drizzle-orm/pg-core";
@@ -20,6 +21,9 @@ export const users = pgTable("users", {
 
   /** scrypt hash of a Registered Host's password. Null for Guests. */
   passwordHash: varchar("password_hash", { length: 255 }),
+
+  /** A small, client-resized image as a `data:image/...;base64,` URL. */
+  avatarUrl: text("avatar_url"),
 
   accountType: accountTypeEnum("account_type")
     .notNull()

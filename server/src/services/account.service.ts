@@ -1,6 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import type { Db } from "../db/types.js";
 import { activityLogs } from "../db/schema/activityLogs.js";
+import { attendees } from "../db/schema/attendees.js";
 import { events } from "../db/schema/events.js";
 import { sessions } from "../db/schema/sessions.js";
 import { users } from "../db/schema/users.js";
@@ -106,5 +107,36 @@ export async function mergeGuestInto(db: Db, guestId: string, hostId: string): P
     await tx.delete(sessions).where(eq(sessions.userId, guestId));
     await tx.delete(users).where(eq(users.id, guestId));
     return true;
+  });
+}
+
+/** Moves a Registered Host to a new (normalized) email. Throws EmailTakenError if another Host has it. */
+export async function changeEmail(db: Db, hostId: string, email: string): Promise<UserRow> {
+  const [taken] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.email, email), ne(users.id, hostId)))
+    .limit(1);
+  if (taken) throw new EmailTakenError();
+
+  return withEmailGuard(async () => {
+    const [host] = await db.update(users).set({ email }).where(eq(users.id, hostId)).returning();
+    return host;
+  });
+}
+
+/**
+ * Permanently deletes a Registered Host and everything they own, in one transaction —
+ * the same clean-up as deleteGuest. Used when a Host deletes their account from Settings.
+ */
+export async function deleteRegisteredHost(db: Db, userId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const hostEvents = tx.select({ id: events.id }).from(events).where(eq(events.userId, userId));
+
+    await tx.delete(activityLogs).where(eq(activityLogs.userId, userId));
+    await tx.delete(attendees).where(inArray(attendees.eventId, hostEvents));
+    await tx.delete(events).where(eq(events.userId, userId));
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+    await tx.delete(users).where(eq(users.id, userId));
   });
 }

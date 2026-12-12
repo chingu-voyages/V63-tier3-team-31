@@ -94,6 +94,7 @@ describe("GET /api/auth/me", () => {
       accountType: "registered",
       name: "Anna Smith",
       email: "anna@example.com",
+      avatarUrl: null,
     });
   });
 

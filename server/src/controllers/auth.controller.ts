@@ -21,12 +21,13 @@ import { createSessionCookie, type AuthOptions } from "../helper/sessionCookie.j
 
 type UserRow = typeof users.$inferSelect;
 
-function toUserResponse(user: UserRow) {
+export function toUserResponse(user: UserRow) {
   return {
     id: user.id,
     accountType: user.accountType,
     name: user.name,
     email: user.email,
+    avatarUrl: user.avatarUrl,
   };
 }
 
@@ -48,7 +49,7 @@ export function createAuthController(db: Db, options: AuthOptions) {
 
       const { guest, token } = await db.transaction(async (tx) => {
         const [guest] = await tx.insert(users).values({ accountType: "guest" }).returning();
-        const { token } = await createSession(tx, guest.id);
+        const { token } = await createSession(tx, guest.id, req.get("user-agent"));
         return { guest, token };
       });
 
@@ -107,7 +108,7 @@ export function createAuthController(db: Db, options: AuthOptions) {
   async function startFreshSession(req: Request, res: Response, userId: string) {
     const oldToken = cookie.read(req);
     if (oldToken) await revokeSession(db, oldToken);
-    const { token } = await createSession(db, userId);
+    const { token } = await createSession(db, userId, req.get("user-agent"));
     cookie.set(res, token);
   }
 

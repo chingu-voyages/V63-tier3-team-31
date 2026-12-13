@@ -132,6 +132,7 @@ test.describe("Guest Upgrade", () => {
       accountType: "registered",
       name: "Upgraded Host",
       email,
+      avatarUrl: null,
     });
 
     await page.goto(`/events/${event.id}`);

@@ -18,6 +18,9 @@ export const sessions = pgTable("sessions", {
     .notNull()
     .unique(),
 
+  /** The browser's User-Agent when the Session started, to tell Sessions apart in Settings. */
+  userAgent: varchar("user_agent", { length: 512 }),
+
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

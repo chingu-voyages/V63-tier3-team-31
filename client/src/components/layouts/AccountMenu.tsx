@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState } from "react";
-import { UserRoundPlus, UserRound, ChevronDown, LogIn } from "lucide-react";
+import { Link } from "react-router";
+import { UserRoundPlus, UserRound, ChevronDown, LogIn, Settings } from "lucide-react";
 import { useSignUpModal } from "@/features/auth/context/SignUpModalContext";
 import { useAuth } from "@/features/auth/context/AuthContext";
 
@@ -56,7 +57,19 @@ export default function AccountMenu({ variant }: AccountMenuProps) {
         openLogin();
     }
 
-    const menuContent = isGuest ? (
+    const settingsLink = (
+        <Link
+            to="/settings"
+            role="menuitem"
+            onClick={() => setIsOpen(false)}
+            className="flex w-full items-center gap-3 border-t border-border px-4 py-4 text-left text-sm font-medium text-slate-700 hover:bg-muted/50"
+        >
+            <Settings className="size-5 shrink-0" />
+            <span>Settings</span>
+        </Link>
+    );
+
+    const accountContent = isGuest ? (
         <>
             <button
                 type="button"
@@ -80,6 +93,13 @@ export default function AccountMenu({ variant }: AccountMenuProps) {
             <p className="font-medium text-slate-800">{user?.name || "Signed in"}</p>
             <p className="mt-0.5 truncate text-slate-500">{user?.email}</p>
         </div>
+    );
+
+    const menuContent = (
+        <>
+            {accountContent}
+            {settingsLink}
+        </>
     );
 
     return (

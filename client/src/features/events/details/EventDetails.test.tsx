@@ -16,10 +16,20 @@ import EventDetails from "./EventDetails";
 const mocks = vi.hoisted(() => ({
   useEventDetails: vi.fn(),
   useEventAttendees: vi.fn(),
+  useAttendeeSuggestions: vi.fn(),
   useAuth: vi.fn(),
   deleteMutateAsync: vi.fn(),
   deleteIsPending: false,
+  cancelMutateAsync: vi.fn(),
+  cancelIsPending: false,
   showMessage: vi.fn(),
+}));
+
+vi.mock("./hooks/useCancelEvent", () => ({
+  useCancelEvent: () => ({
+    mutateAsync: mocks.cancelMutateAsync,
+    isPending: mocks.cancelIsPending,
+  }),
 }));
 
 vi.mock("./hooks/useDeleteEvent", () => ({
@@ -34,6 +44,10 @@ vi.mock("@/lib/showMessage", () => ({ showMessage: mocks.showMessage }));
 vi.mock("./hooks/useEventDetailsQueries", () => ({
   useEventAttendees: mocks.useEventAttendees,
   useEventDetails: mocks.useEventDetails,
+}));
+
+vi.mock("./hooks/useAttendeeSuggestions", () => ({
+  useAttendeeSuggestions: mocks.useAttendeeSuggestions,
 }));
 
 vi.mock("../../auth/context/AuthContext", () => ({
@@ -60,6 +74,7 @@ type AttendeesQueryMock = {
 const user: User = {
   id: "user-1",
   name: "Ada Lovelace",
+  email: "anna@example.com",
   accountType: "registered",
 };
 
@@ -77,6 +92,7 @@ const event: EventDetailsResponse = {
   currency: "USD",
   registrationLink: null,
   imageUrl: null,
+  isCancelled: false,
   status: "upcoming",
   createdAt: "2026-12-01T10:00:00.000Z",
   updatedAt: "2026-12-01T10:00:00.000Z",
@@ -90,6 +106,7 @@ const attendees: EventAttendee[] = Array.from({ length: 6 }, (_, index) => ({
   eventId: event.id,
   name: `Attendee ${index + 1}`,
   email: `attendee${index + 1}@example.com`,
+  promotionalSource: null,
   registrationId: `REG-${index + 1}`,
   registeredAt: `2026-12-0${index + 1}T10:00:00.000Z`,
   checkedIn: false,
@@ -135,6 +152,13 @@ function renderDetails(
 ) {
   mocks.useEventDetails.mockReturnValue(query);
   mocks.useEventAttendees.mockReturnValue(attendeesQuery);
+  mocks.useAttendeeSuggestions.mockReturnValue({
+    data: { suggestions: [] },
+    isPending: false,
+    isError: false,
+    isSuccess: false,
+    refetch: vi.fn(),
+  });
   mocks.useAuth.mockReturnValue({ user, refreshUser });
   const queryClient = new QueryClient();
   if (attendeesQuery.data) {
@@ -160,6 +184,7 @@ describe("EventDetails", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.deleteIsPending = false;
+    mocks.cancelIsPending = false;
   });
 
   it("loads event details and attendees from their APIs", () => {
@@ -170,6 +195,7 @@ describe("EventDetails", () => {
       "user-1",
       "event-1",
       1,
+      null,
     );
     expect(
       screen.getByRole("heading", { name: "Community Meetup" }),
@@ -188,6 +214,23 @@ describe("EventDetails", () => {
     expect(
       screen.getByRole("link", { name: "Back to Events" }),
     ).toHaveAttribute("href", "/events");
+  });
+
+  it("opens the shared event form with the current details for the owner", () => {
+    renderDetails(successQuery(event));
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit event" }));
+
+    expect(screen.getByRole("dialog", { name: "Edit Event" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Event Name/i)).toHaveValue(event.name);
+    expect(screen.getByLabelText(/Event Venue/i)).toHaveValue(event.venue);
+    expect(screen.getByLabelText(/Event Type/i)).toHaveValue(event.eventType);
+  });
+
+  it("does not show the edit action for an event not owned by the current Host", () => {
+    renderDetails(successQuery({ ...event, userId: "another-user" }));
+
+    expect(screen.queryByRole("button", { name: "Edit event" })).not.toBeInTheDocument();
   });
 
   it("shows a loading state while the detail query is pending", () => {
@@ -230,6 +273,46 @@ describe("EventDetails", () => {
     expect(
       screen.getByText("When someone registers, they’ll appear here."),
     ).toBeInTheDocument();
+  });
+
+  it("opens an accessible add-attendee form from the attendee section", () => {
+    renderDetails(successQuery(event));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add Attendee" }));
+
+    expect(
+      screen.getByRole("dialog", { name: "Add Attendee" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Name/ })).toBeRequired();
+    expect(
+      screen.getByRole("textbox", { name: /Email address/ }),
+    ).toBeRequired();
+    expect(
+      screen.getByRole("option", { name: "Select a source (optional)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("filters the attendee list after selecting a suggested name", async () => {
+    renderDetails(successQuery(event));
+    mocks.useAttendeeSuggestions.mockReturnValue({
+      data: { suggestions: [{ id: "attendee-1", name: "José Alvarez" }] },
+      isPending: false,
+      isError: false,
+      isSuccess: true,
+      refetch: vi.fn(),
+    });
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Search attendees" }), {
+      target: { value: "jose" },
+    });
+    fireEvent.click(await screen.findByRole("option", { name: "José Alvarez" }));
+
+    expect(mocks.useEventAttendees).toHaveBeenLastCalledWith(
+      "user-1",
+      "event-1",
+      1,
+      "attendee-1",
+    );
   });
 
   it("shows a retry action when attendees cannot be loaded", () => {
@@ -284,6 +367,7 @@ describe("EventDetails", () => {
       "user-1",
       "event-1",
       2,
+      null,
     );
   });
 
@@ -435,6 +519,131 @@ describe("EventDetails", () => {
 
       expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
       expect(dialog).toHaveTextContent("Deleting...");
+    });
+  });
+
+  describe("cancelling the event", () => {
+    function openCancelDialog() {
+      fireEvent.click(screen.getByRole("button", { name: "Cancel event" }));
+      return screen.getByRole("alertdialog", { name: "Cancel this event?" });
+    }
+
+    function confirmCancel(dialog: HTMLElement) {
+      fireEvent.click(
+        Array.from(dialog.querySelectorAll("button")).find(
+          (button) => button.textContent === "Cancel event",
+        )!,
+      );
+    }
+
+    it.each(["upcoming", "ongoing"] as const)(
+      "offers to cancel an %s event owned by the Host",
+      (status) => {
+        renderDetails(successQuery({ ...event, status }));
+
+        expect(screen.getByRole("button", { name: "Cancel event" })).toBeInTheDocument();
+      },
+    );
+
+    it.each(["completed", "cancelled"] as const)(
+      "does not offer to cancel a %s event",
+      (status) => {
+        renderDetails(
+          successQuery({ ...event, status, isCancelled: status === "cancelled" }),
+        );
+
+        expect(
+          screen.queryByRole("button", { name: "Cancel event" }),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    it("does not offer to cancel another Host's event", () => {
+      renderDetails(successQuery({ ...event, userId: "another-user" }));
+
+      expect(
+        screen.queryByRole("button", { name: "Cancel event" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("asks for confirmation, and closes without cancelling on Keep event or Escape", () => {
+      renderDetails(successQuery(event));
+
+      const dialog = openCancelDialog();
+      expect(dialog).toHaveTextContent('"Community Meetup"');
+      fireEvent.click(screen.getByRole("button", { name: "Keep event" }));
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+      openCancelDialog();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+      expect(mocks.cancelMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("cancels the event, shows a toast and closes the dialog", async () => {
+      mocks.cancelMutateAsync.mockResolvedValue({ event: { ...event, status: "cancelled" } });
+      renderDetails(successQuery(event));
+
+      confirmCancel(openCancelDialog());
+
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+      );
+      expect(mocks.cancelMutateAsync).toHaveBeenCalledWith({
+        eventId: "event-1",
+        userId: "user-1",
+      });
+      expect(mocks.showMessage).toHaveBeenCalledWith(
+        "success",
+        "Event cancelled",
+        "cancel-event-success",
+      );
+    });
+
+    it("explains when the event has already ended", async () => {
+      mocks.cancelMutateAsync.mockRejectedValue(new ApiError("Conflict", 409));
+      renderDetails(successQuery(event));
+
+      const dialog = openCancelDialog();
+      confirmCancel(dialog);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "This event has already ended, so it can't be cancelled.",
+      );
+      expect(dialog).toBeInTheDocument();
+    });
+
+    it("keeps the dialog open with an error when the cancel fails", async () => {
+      mocks.cancelMutateAsync.mockRejectedValue(new ApiError("Server error", 500));
+      renderDetails(successQuery(event));
+
+      confirmCancel(openCancelDialog());
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Could not cancel the event. Please try again.",
+      );
+    });
+
+    it("refreshes the session when it has expired", async () => {
+      mocks.cancelMutateAsync.mockRejectedValue(new ApiError("Not signed in", 401));
+      const refreshUser = vi.fn();
+      renderDetails(successQuery(event), refreshUser);
+
+      confirmCancel(openCancelDialog());
+
+      await waitFor(() => expect(refreshUser).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+
+    it("disables the dialog buttons while cancelling", () => {
+      mocks.cancelIsPending = true;
+      renderDetails(successQuery(event));
+
+      const dialog = openCancelDialog();
+
+      expect(screen.getByRole("button", { name: "Keep event" })).toBeDisabled();
+      expect(dialog).toHaveTextContent("Cancelling...");
     });
   });
 });

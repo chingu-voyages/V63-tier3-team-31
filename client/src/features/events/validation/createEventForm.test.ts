@@ -15,13 +15,14 @@ import {
 
 const validValues: CreateEventFormValues = {
   name: "Launch party",
+  eventType: "physical",
   venue: "Town Hall",
   date: "2026-12-10",
+  endDate: "2026-12-10",
   startTime: "18:00",
   endTime: "21:00",
   expectedAttendance: "120",
   ticketPrice: "15.50",
-  status: "upcoming",
   description: "Celebrating our launch.",
   registrationLink: "",
   imageUrl: "https://example.com/launch.png",
@@ -52,8 +53,8 @@ describe("validateForm", () => {
     expect(validateForm(validValues)).toEqual({});
   });
 
-  it("flags every blank required field, but not the registration link", () => {
-    const errors = validateForm({ ...EMPTY_FORM, status: "" });
+  it("flags every blank required field, but not the registration link or image", () => {
+    const errors = validateForm({ ...EMPTY_FORM, eventType: "" });
 
     expect(errors).toEqual({
       name: REQUIRED_MESSAGE,
@@ -63,14 +64,25 @@ describe("validateForm", () => {
       endTime: REQUIRED_MESSAGE,
       expectedAttendance: REQUIRED_MESSAGE,
       ticketPrice: REQUIRED_MESSAGE,
-      status: REQUIRED_MESSAGE,
+      eventType: REQUIRED_MESSAGE,
       description: REQUIRED_MESSAGE,
-      imageUrl: REQUIRED_MESSAGE,
     });
   });
 
   it("treats whitespace-only text as blank", () => {
     expect(validateField("venue", { ...validValues, venue: "   " })).toBe(REQUIRED_MESSAGE);
+  });
+
+  it("allows a virtual event without a venue", () => {
+    expect(
+      validateField("venue", { ...validValues, eventType: "virtual", venue: "" }),
+    ).toBeUndefined();
+  });
+
+  it("requires an end date when validating edit form values", () => {
+    expect(
+      validateForm({ ...validValues, endDate: "" }, true).endDate,
+    ).toBe(REQUIRED_MESSAGE);
   });
 });
 
@@ -163,7 +175,7 @@ describe("validateField", () => {
 });
 
 describe("toCreateEventPayload", () => {
-  it("combines the date with the start and end times as local time", () => {
+  it("combines the date with the start and end times as UTC", () => {
     const payload = toCreateEventPayload({
       ...validValues,
       name: "  Launch party  ",
@@ -172,12 +184,12 @@ describe("toCreateEventPayload", () => {
 
     expect(payload).toEqual({
       name: "Launch party",
+      eventType: "physical",
       venue: "Town Hall",
-      startAt: new Date("2026-12-10T18:00").toISOString(),
-      endAt: new Date("2026-12-10T21:00").toISOString(),
+      startAt: "2026-12-10T18:00:00.000Z",
+      endAt: "2026-12-10T21:00:00.000Z",
       expectedAttendance: 120,
       ticketPrice: "15.50",
-      status: "upcoming",
       description: "Celebrating our launch.",
       registrationLink: "https://example.com/r",
       imageUrl: "https://example.com/launch.png",
@@ -186,6 +198,22 @@ describe("toCreateEventPayload", () => {
 
   it("leaves out an empty registration link", () => {
     expect(toCreateEventPayload(validValues)).not.toHaveProperty("registrationLink");
+  });
+
+  it("sends a null image when none is given", () => {
+    expect(toCreateEventPayload({ ...validValues, imageUrl: "  " })).toMatchObject({
+      imageUrl: null,
+    });
+  });
+
+  it("uses a null venue for virtual events without one", () => {
+    expect(
+      toCreateEventPayload({
+        ...validValues,
+        eventType: "virtual",
+        venue: "",
+      }),
+    ).toMatchObject({ eventType: "virtual", venue: null });
   });
 });
 
@@ -202,6 +230,7 @@ describe("mapServerFieldErrors", () => {
       startTime: "Must be a valid date and time",
       endTime: "End time must be after the start time",
       name: "Must be at most 50 words",
+      eventType: "Must be one of: physical, virtual",
     });
   });
 });

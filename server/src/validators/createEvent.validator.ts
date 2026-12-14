@@ -1,4 +1,4 @@
-import { eventStatusEnum, eventTypeEnum } from "../db/schema/events.js";
+import { eventTypeEnum } from "../db/schema/events.js";
 
 export const NAME_MAX_WORDS = 50;
 export const DESCRIPTION_MAX_WORDS = 200;
@@ -27,7 +27,6 @@ export function hasImageExtension(value: string): boolean {
   }
 }
 
-type EventStatus = (typeof eventStatusEnum.enumValues)[number];
 type EventType = (typeof eventTypeEnum.enumValues)[number];
 
 export interface NewEventInput {
@@ -40,9 +39,8 @@ export interface NewEventInput {
   expectedAttendance: number;
   ticketPrice: string;
   currency: "USD";
-  status: EventStatus;
   registrationLink: string | null;
-  imageUrl: string;
+  imageUrl: string | null;
 }
 
 export type FieldErrors = Partial<Record<keyof NewEventInput, string>>;
@@ -80,6 +78,15 @@ function parseDate(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+function parseIsoDateTime(value: unknown): Date | null {
+  if (typeof value !== "string") return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value.trim())) {
+    return null;
+  }
+  const date = new Date(value.trim());
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 /** Checks a required text field: present, a string, and within the word/character limits. */
 function parseText(
   value: unknown,
@@ -107,8 +114,17 @@ function parseUrl(value: unknown): { url: string; error?: string } {
   return { url };
 }
 
+/** The optional event image: blank becomes null, otherwise it must be an http(s) image link. */
+function parseImageUrl(value: unknown): { url: string | null; error?: string } {
+  if (isBlank(value)) return { url: null };
+  const parsed = parseUrl(value);
+  if (parsed.error) return { url: parsed.url, error: parsed.error };
+  if (!hasImageExtension(parsed.url)) return { url: parsed.url, error: IMAGE_EXTENSION_MESSAGE };
+  return { url: parsed.url };
+}
+
 /**
- * Checks a POST /api/events body. Every field is required except `registrationLink`;
+ * Checks a POST /api/events body. Every field is required except `registrationLink` and `imageUrl`;
  * a blank required field gets "This is a required field". `venue` is required for
  * physical events (`eventType` defaults to physical). `startAt`/`endAt` are ISO
  * date-times, so the client combines the event date with the start and end times.
@@ -169,12 +185,6 @@ export function validateCreateEvent(body: unknown): ValidationResult {
     } else ticketPrice = Number(raw).toFixed(2);
   }
 
-  let status: EventStatus = "upcoming";
-  if (isBlank(input.status)) errors.status = REQUIRED;
-  else if (!eventStatusEnum.enumValues.includes(input.status as EventStatus)) {
-    errors.status = `Must be one of: ${eventStatusEnum.enumValues.join(", ")}`;
-  } else status = input.status as EventStatus;
-
   let registrationLink: string | null = null;
   if (!isBlank(input.registrationLink)) {
     const parsed = parseUrl(input.registrationLink);
@@ -182,14 +192,9 @@ export function validateCreateEvent(body: unknown): ValidationResult {
     registrationLink = parsed.url;
   }
 
-  let imageUrl = "";
-  if (isBlank(input.imageUrl)) errors.imageUrl = REQUIRED;
-  else {
-    const parsed = parseUrl(input.imageUrl);
-    if (parsed.error) errors.imageUrl = parsed.error;
-    else if (!hasImageExtension(parsed.url)) errors.imageUrl = IMAGE_EXTENSION_MESSAGE;
-    imageUrl = parsed.url;
-  }
+  const image = parseImageUrl(input.imageUrl);
+  if (image.error) errors.imageUrl = image.error;
+  const imageUrl = image.url;
 
   if (Object.keys(errors).length > 0 || !startAt || !endAt) {
     return { ok: false, errors };
@@ -207,7 +212,117 @@ export function validateCreateEvent(body: unknown): ValidationResult {
       expectedAttendance,
       ticketPrice,
       currency: "USD",
-      status,
+      registrationLink,
+      imageUrl,
+    },
+  };
+}
+
+/** Checks the full PUT /api/events/:id body. */
+export function validateUpdateEvent(body: unknown): ValidationResult {
+  const input = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  const errors: FieldErrors = {};
+
+  const name = parseText(input.name, { maxWords: NAME_MAX_WORDS, maxLength: TEXT_MAX_LENGTH });
+  if (name.error) errors.name = name.error;
+
+  const description = parseText(input.description, { maxWords: DESCRIPTION_MAX_WORDS });
+  if (description.error) errors.description = description.error;
+
+  let eventType: EventType;
+  if (isBlank(input.eventType)) {
+    errors.eventType = REQUIRED;
+    eventType = "physical";
+  } else if (eventTypeEnum.enumValues.includes(input.eventType as EventType)) {
+    eventType = input.eventType as EventType;
+  } else {
+    errors.eventType = `Must be one of: ${eventTypeEnum.enumValues.join(", ")}`;
+    eventType = "physical";
+  }
+
+  let venue: string | null = null;
+  if (eventType === "physical") {
+    const parsed = parseText(input.venue, { maxLength: TEXT_MAX_LENGTH });
+    if (parsed.error) errors.venue = parsed.error;
+    venue = parsed.text;
+  } else if (!isBlank(input.venue)) {
+    const parsed = parseText(input.venue, { maxLength: TEXT_MAX_LENGTH });
+    if (parsed.error) errors.venue = parsed.error;
+    venue = parsed.text;
+  }
+
+  let startAt: Date | null = null;
+  if (isBlank(input.startAt)) errors.startAt = REQUIRED;
+  else if (!(startAt = parseIsoDateTime(input.startAt))) {
+    errors.startAt = "Must be a valid date and time";
+  }
+
+  let endAt: Date | null = null;
+  if (isBlank(input.endAt)) errors.endAt = REQUIRED;
+  else if (!(endAt = parseIsoDateTime(input.endAt))) {
+    errors.endAt = "Must be a valid date and time";
+  }
+
+  if (startAt && endAt && endAt <= startAt) {
+    errors.endAt = "End time must be after the start time";
+  }
+
+  let expectedAttendance = 0;
+  if (isBlank(input.expectedAttendance)) {
+    errors.expectedAttendance = REQUIRED;
+  } else {
+    const value = Number(input.expectedAttendance);
+    if (
+      typeof input.expectedAttendance !== "string" &&
+      typeof input.expectedAttendance !== "number"
+    ) {
+      errors.expectedAttendance = "Must be a whole number of 0 or more";
+    } else if (!Number.isInteger(value) || value < 0 || value > ATTENDANCE_MAX) {
+      errors.expectedAttendance = "Must be a whole number of 0 or more";
+    } else {
+      expectedAttendance = value;
+    }
+  }
+
+  let ticketPrice = "";
+  if (isBlank(input.ticketPrice)) {
+    errors.ticketPrice = REQUIRED;
+  } else {
+    const raw = String(input.ticketPrice).trim();
+    if (!/^\d+(?:\.\d{1,2})?$/.test(raw) || Number(raw) > TICKET_PRICE_MAX) {
+      errors.ticketPrice = "Must be a dollar amount of 0 or more, with at most 2 decimals";
+    } else {
+      ticketPrice = Number(raw).toFixed(2);
+    }
+  }
+
+  let registrationLink: string | null = null;
+  if (!isBlank(input.registrationLink)) {
+    const parsed = parseUrl(input.registrationLink);
+    if (parsed.error) errors.registrationLink = parsed.error;
+    registrationLink = parsed.url;
+  }
+
+  const image = parseImageUrl(input.imageUrl);
+  if (image.error) errors.imageUrl = image.error;
+  const imageUrl = image.url;
+
+  if (Object.keys(errors).length > 0 || !startAt || !endAt) {
+    return { ok: false, errors };
+  }
+
+  return {
+    ok: true,
+    value: {
+      name: name.text,
+      description: description.text,
+      eventType,
+      venue,
+      startAt,
+      endAt,
+      expectedAttendance,
+      ticketPrice,
+      currency: "USD",
       registrationLink,
       imageUrl,
     },

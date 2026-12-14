@@ -8,11 +8,14 @@ import { useAuth } from "../context/AuthContext";
 type LogoutConfirmationModalProps = {
     isOpen: boolean;
     onClose: () => void;
+    /** A Guest's data is deleted on log out; a Registered Host's is kept. */
+    isGuest?: boolean;
 };
 
 export default function LogoutConfirmationModal({
     isOpen,
     onClose,
+    isGuest = true,
 }: LogoutConfirmationModalProps) {
     const { logout } = useAuth();
     const navigate = useNavigate();
@@ -68,14 +71,16 @@ export default function LogoutConfirmationModal({
                             id="logout-title"
                             className="text-lg font-semibold text-slate-800"
                         >
-                            Log out as Guest?
+                            {isGuest ? "Log out as Guest?" : "Log out?"}
                         </h2>
 
                         <p
                             id="logout-description"
                             className="mt-1 text-sm text-slate-500"
                         >
-                            Your guest data will be deleted.
+                            {isGuest
+                                ? "Your guest data will be deleted. Sign up first to keep it."
+                                : "Your events stay saved. Log in again to pick up where you left off."}
                         </p>
                     </div>
                 </div>
@@ -104,7 +109,7 @@ export default function LogoutConfirmationModal({
                         disabled={isLoggingOut}
                         className="h-12 rounded-lg bg-red-600 px-6 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                     >
-                        {isLoggingOut ? "Logging out..." : "Logout as Guest"}
+                        {isLoggingOut ? "Logging out..." : isGuest ? "Logout as Guest" : "Log out"}
                     </button>
                 </div>
             </div>

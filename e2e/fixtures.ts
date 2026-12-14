@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test as base } from "@playwright/test";
 
 type EventType = "physical" | "virtual";
@@ -17,6 +18,7 @@ export type E2EEvent = {
   currency: string;
   registrationLink: string | null;
   imageUrl: string | null;
+  isCancelled: boolean;
   status: EventStatus;
   createdAt: string;
   updatedAt: string;
@@ -31,7 +33,6 @@ type CreateEventBody = {
   endAt: string;
   expectedAttendance: number;
   ticketPrice: string | number;
-  status: EventStatus;
   registrationLink: string | null;
   imageUrl: string;
 };
@@ -39,7 +40,32 @@ type CreateEventBody = {
 export type CreateEventOverrides = Partial<Omit<CreateEventBody, "startAt" | "endAt">> & {
   startAt?: string | Date;
   endAt?: string | Date;
+  /** Cancels the Event right after creating it (it must not have ended yet). */
+  cancelled?: boolean;
 };
+
+export type E2EAttendee = {
+  id: string;
+  eventId: string;
+  name: string;
+  email: string | null;
+  promotionalSource: "Email" | "Referral" | "Website" | "Social Media" | null;
+  registrationId: string;
+  registeredAt: string;
+  checkedIn: boolean;
+  checkedInAt: string | null;
+};
+
+type CreateAttendeeBody = {
+  name: string;
+  email: string;
+  promotionalSource: E2EAttendee["promotionalSource"];
+};
+
+type CreateAttendee = (
+  eventId: string,
+  overrides?: Partial<CreateAttendeeBody>,
+) => Promise<E2EAttendee>;
 
 type E2EUser = {
   id: string;
@@ -54,6 +80,7 @@ type TestFixtures = {
   cleanup: (action: CleanupAction) => void;
   authenticatedUser: E2EUser;
   createEvent: CreateEvent;
+  createAttendee: CreateAttendee;
 };
 
 function isE2EUser(value: unknown): value is E2EUser {
@@ -82,6 +109,35 @@ function isE2EEvent(value: unknown): value is E2EEvent {
   );
 }
 
+function isE2EAttendee(value: unknown): value is E2EAttendee {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string" &&
+    "eventId" in value &&
+    typeof value.eventId === "string" &&
+    "name" in value &&
+    typeof value.name === "string" &&
+    "email" in value &&
+    (typeof value.email === "string" || value.email === null) &&
+    "promotionalSource" in value &&
+    (value.promotionalSource === null ||
+      value.promotionalSource === "Email" ||
+      value.promotionalSource === "Referral" ||
+      value.promotionalSource === "Website" ||
+      value.promotionalSource === "Social Media") &&
+    "registrationId" in value &&
+    typeof value.registrationId === "string" &&
+    "registeredAt" in value &&
+    typeof value.registeredAt === "string" &&
+    "checkedIn" in value &&
+    typeof value.checkedIn === "boolean" &&
+    "checkedInAt" in value &&
+    (typeof value.checkedInAt === "string" || value.checkedInAt === null)
+  );
+}
+
 function defaultEventBody(): CreateEventBody {
   const startAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const endAt = new Date(startAt.getTime() + 2 * 60 * 60 * 1000);
@@ -95,7 +151,6 @@ function defaultEventBody(): CreateEventBody {
     endAt: endAt.toISOString(),
     expectedAttendance: 50,
     ticketPrice: "10.00",
-    status: "upcoming",
     registrationLink: "https://example.com/register",
     imageUrl: "https://example.com/event.png",
   };
@@ -165,7 +220,7 @@ export const test = base.extend<TestFixtures>({
 
     const apiURL = new URL("/api/events", baseURL).toString();
 
-    await use(async (overrides = {}) => {
+    await use(async ({ cancelled = false, ...overrides } = {}) => {
       const defaults = defaultEventBody();
       const body: CreateEventBody = {
         ...defaults,
@@ -196,7 +251,67 @@ export const test = base.extend<TestFixtures>({
         throw new Error("Created event does not belong to the authenticated test user");
       }
 
+      if (cancelled) {
+        const cancelResponse = await context.request.patch(
+          `${apiURL}/${payload.event.id}/cancel`,
+        );
+        const cancelPayload: unknown = await cancelResponse.json().catch(() => null);
+        if (
+          !cancelResponse.ok() ||
+          typeof cancelPayload !== "object" ||
+          cancelPayload === null ||
+          !("event" in cancelPayload) ||
+          !isE2EEvent(cancelPayload.event)
+        ) {
+          throw new Error(
+            `Could not cancel the test event (${cancelResponse.status()}): ${JSON.stringify(cancelPayload)}`,
+          );
+        }
+        return cancelPayload.event;
+      }
+
       return payload.event;
+    });
+  },
+  createAttendee: async ({ context, baseURL }, use) => {
+    if (!baseURL) {
+      throw new Error("Playwright baseURL must be configured");
+    }
+
+    await use(async (eventId, overrides = {}) => {
+      const body: CreateAttendeeBody = {
+        name: `E2E Attendee ${randomUUID()}`,
+        email: `attendee-${randomUUID()}@example.com`,
+        promotionalSource: null,
+        ...overrides,
+      };
+      const apiURL = new URL(
+        `/api/events/${encodeURIComponent(eventId)}/attendees`,
+        baseURL,
+      ).toString();
+      const response = await context.request.post(apiURL, { data: body });
+      const payload: unknown = await response.json().catch(() => null);
+
+      if (!response.ok()) {
+        throw new Error(
+          `Could not create a test attendee (${response.status()}): ${JSON.stringify(payload)}`,
+        );
+      }
+
+      if (
+        typeof payload !== "object" ||
+        payload === null ||
+        !("attendee" in payload) ||
+        !isE2EAttendee(payload.attendee)
+      ) {
+        throw new Error("Create attendee returned an invalid attendee");
+      }
+
+      if (payload.attendee.eventId !== eventId) {
+        throw new Error("Created attendee does not belong to the requested event");
+      }
+
+      return payload.attendee;
     });
   },
 });

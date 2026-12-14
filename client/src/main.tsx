@@ -7,6 +7,9 @@ import App from './App.tsx'
 import { AuthProvider } from './features/auth/context/AuthContext.tsx';
 import { SignUpModalProvider } from "@/features/auth/context/SignUpModalContext";
 import { queryClient } from "@/lib/queryClient";
+import { initTheme } from "@/lib/theme";
+
+initTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

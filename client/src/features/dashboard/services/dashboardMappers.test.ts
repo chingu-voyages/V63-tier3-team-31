@@ -30,6 +30,7 @@ function createEvent(overrides: Partial<EventResponse> = {}): EventResponse {
     currency: "USD",
     registrationLink: null,
     imageUrl: null,
+    isCancelled: false,
     status: "ongoing",
     createdAt: "2025-05-01T12:00:00.000Z",
     updatedAt: "2025-05-01T12:00:00.000Z",

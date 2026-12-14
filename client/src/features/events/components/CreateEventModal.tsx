@@ -5,16 +5,19 @@ import { ApiError } from "@/lib/ApiError";
 import { showMessage } from "@/lib/showMessage";
 import { useAuth } from "@/features/auth/context/AuthContext";
 import { useCreateEvent } from "../hooks/useCreateEvent";
+import { useUpdateEvent } from "../details/hooks/useUpdateEvent";
+import type { EventDetailsResponse } from "../details/types";
 import type { CreateEventErrorBody } from "../types";
 import {
   DESCRIPTION_MAX_WORDS,
   EMPTY_FORM,
   FIELD_ORDER,
   NAME_MAX_WORDS,
+  EVENT_TYPE_OPTIONS,
   REQUIRED_MESSAGE,
-  STATUS_OPTIONS,
   mapServerFieldErrors,
   toCreateEventPayload,
+  toEventFormValues,
   validateField,
   validateForm,
   type CreateEventField,
@@ -28,6 +31,7 @@ import WordLimitTextarea from "./WordLimitTextarea";
 
 const CONNECTION_LOST = "Connection lost. Please try again";
 const GENERIC_FAILURE = "Could not create the event. Please try again.";
+const EDIT_FAILURE = "Something went wrong. Please try again";
 
 /** Fields whose word limit is checked as the user types, not only on submit. */
 const LIVE_FIELDS: CreateEventField[] = ["name", "description"];
@@ -40,6 +44,7 @@ function isErrorBody(data: unknown): data is CreateEventErrorBody {
 
 interface CreateEventModalProps {
   onClose: () => void;
+  event?: EventDetailsResponse;
 }
 
 /**
@@ -47,8 +52,12 @@ interface CreateEventModalProps {
  * inline errors next to the fields that need attention, and clears each error as soon
  * as the user fixes it. On success it shows a toast and closes; the dashboard refreshes.
  */
-export default function CreateEventModal({ onClose }: CreateEventModalProps) {
-  const [values, setValues] = useState<CreateEventFormValues>(EMPTY_FORM);
+export default function CreateEventModal({ onClose, event }: CreateEventModalProps) {
+  const isEditing = Boolean(event);
+  const [initialValues] = useState(() =>
+    event ? toEventFormValues(event) : EMPTY_FORM,
+  );
+  const [values, setValues] = useState<CreateEventFormValues>(initialValues);
   const [errors, setErrors] = useState<CreateEventFormErrors>({});
   const [formError, setFormError] = useState("");
   const [imageFailed, setImageFailed] = useState(false);
@@ -57,8 +66,10 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const { refreshUser } = useAuth();
   const createEvent = useCreateEvent();
+  const updateEvent = useUpdateEvent();
   const [isCheckingImage, setIsCheckingImage] = useState(false);
-  const isSubmitting = createEvent.isPending || isCheckingImage;
+  const isSubmitting =
+    createEvent.isPending || updateEvent.isPending || isCheckingImage;
 
   const baseId = useId();
   const titleId = `${baseId}-title`;
@@ -99,7 +110,11 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
   }
 
   function handleChange(field: CreateEventField, value: string) {
-    const next = { ...values, [field]: value } as CreateEventFormValues;
+    const next = {
+      ...values,
+      [field]: value,
+      ...(field === "date" && !isEditing ? { endDate: value } : {}),
+    } as CreateEventFormValues;
     setValues(next);
     if (field === "imageUrl") setImageFailed(false);
 
@@ -107,7 +122,13 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
     // and check word limits live. The end time depends on the date and start time too.
     const toCheck: CreateEventField[] = [];
     if (errors[field] || LIVE_FIELDS.includes(field)) toCheck.push(field);
-    if ((field === "date" || field === "startTime") && errors.endTime) toCheck.push("endTime");
+    if (field === "eventType" && errors.venue) toCheck.push("venue");
+    if (
+      (field === "date" || field === "endDate" || field === "startTime") &&
+      errors.endTime
+    ) {
+      toCheck.push("endTime");
+    }
     if (toCheck.length > 0) {
       // Live checks only report going over the limit; "required" waits for submit.
       revalidate(
@@ -122,12 +143,21 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
     if (BLUR_FIELDS.includes(field) && values[field].trim()) revalidate([field], values);
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
+    formEvent.preventDefault();
     if (isSubmitting) return;
     setFormError("");
 
-    const fieldErrors = validateForm(values);
+    if (
+      isEditing &&
+      FIELD_ORDER.every((field) => values[field] === initialValues[field])
+    ) {
+      showMessage("info", "No changes have been made", "edit-event-info");
+      onClose();
+      return;
+    }
+
+    const fieldErrors = validateForm(values, isEditing);
     setErrors(fieldErrors);
     if (Object.keys(fieldErrors).length > 0) {
       setFormError("Please fix the highlighted fields before submitting.");
@@ -136,20 +166,35 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
     }
 
     // A link to a web page passes the URL check but can't be shown as an image.
-    setIsCheckingImage(true);
-    const isImage = await canLoadImage(values.imageUrl.trim());
-    setIsCheckingImage(false);
-    if (!isImage) {
-      const imageErrors = { imageUrl: NOT_AN_IMAGE_MESSAGE };
-      setErrors(imageErrors);
-      setFormError("Please fix the highlighted fields before submitting.");
-      focusFirstError(imageErrors);
-      return;
+    // The image is optional, so only a link that was entered (or changed) is checked.
+    const imageChanged =
+      values.imageUrl.trim() !== "" &&
+      (!isEditing || values.imageUrl.trim() !== initialValues.imageUrl.trim());
+    if (imageChanged) {
+      setIsCheckingImage(true);
+      const isImage = await canLoadImage(values.imageUrl.trim());
+      setIsCheckingImage(false);
+      if (!isImage) {
+        const imageErrors = { imageUrl: NOT_AN_IMAGE_MESSAGE };
+        setErrors(imageErrors);
+        setFormError("Please fix the highlighted fields before submitting.");
+        focusFirstError(imageErrors);
+        return;
+      }
     }
 
     try {
-      await createEvent.mutateAsync(toCreateEventPayload(values));
-      showMessage("success", "Event created successfully", "create-event-success");
+      if (event) {
+        await updateEvent.mutateAsync({
+          eventId: event.id,
+          userId: event.userId,
+          payload: toCreateEventPayload(values),
+        });
+        showMessage("success", "Event updated successfully", "edit-event-success");
+      } else {
+        await createEvent.mutateAsync(toCreateEventPayload(values));
+        showMessage("success", "Event created successfully", "create-event-success");
+      }
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.status === 400 && isErrorBody(error.data)) {
@@ -161,7 +206,11 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
       }
 
       if (error instanceof ApiError && error.status === 401) {
-        showMessage("error", "Your session has expired. Please sign in again.", "create-event-error");
+        showMessage(
+          "error",
+          "Your session has expired. Please sign in again.",
+          isEditing ? "edit-event-error" : "create-event-error",
+        );
         onClose();
         void refreshUser();
         return;
@@ -169,9 +218,17 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
 
       // apiFetch throws an ApiError without a status when the request never reached the server.
       const message =
-        error instanceof ApiError && error.status === undefined ? CONNECTION_LOST : GENERIC_FAILURE;
+        error instanceof ApiError && error.status === undefined
+          ? CONNECTION_LOST
+          : isEditing
+            ? EDIT_FAILURE
+            : GENERIC_FAILURE;
       setFormError(message);
-      showMessage("error", message, "create-event-error");
+      showMessage(
+        "error",
+        message,
+        isEditing ? "edit-event-error" : "create-event-error",
+      );
       // Bring the message at the top of the form into view.
       scrollAreaRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
     }
@@ -218,7 +275,7 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
           </div>
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-lg font-semibold text-slate-800">
-              Create an Event
+              {isEditing ? "Edit Event" : "Create an Event"}
             </h2>
             <p className="text-xs text-slate-500">
               Fields marked with <span className="text-red-500">*</span> are required.
@@ -228,7 +285,7 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            aria-label="Close create event form"
+            aria-label={isEditing ? "Close edit event form" : "Close create event form"}
             className="text-slate-400 transition-colors hover:text-slate-700 disabled:opacity-50"
           >
             <X className="size-5" />
@@ -263,32 +320,61 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
             </FormField>
 
             <FormField
-              id={fieldId("venue")}
-              label="Event Venue"
+              id={fieldId("eventType")}
+              label="Event Type"
               required
-              error={errors.venue}
+              error={errors.eventType}
             >
-              <input type="text" placeholder="e.g. Town Hall, 1 Main St" {...inputProps("venue")} />
+              <select {...inputProps("eventType")}>
+                {EVENT_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
             </FormField>
 
-            <div className="grid gap-5 sm:grid-cols-3">
-              <FormField id={fieldId("date")} label="Event Date" required error={errors.date}>
+            <FormField
+              id={fieldId("venue")}
+              label="Event Venue"
+              required={values.eventType !== "virtual"}
+              error={errors.venue}
+            >
+              <input
+                type="text"
+                placeholder="e.g. Town Hall, 1 Main St"
+                {...inputProps("venue", values.eventType !== "virtual")}
+              />
+            </FormField>
+
+            <div className={`grid gap-5 ${isEditing ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
+              <FormField id={fieldId("date")} label="Event Date (UTC)" required error={errors.date}>
                 <input type="date" {...inputProps("date")} />
               </FormField>
+              {isEditing && (
+                <FormField
+                  id={fieldId("endDate")}
+                  label="End Date (UTC)"
+                  required
+                  error={errors.endDate}
+                >
+                  <input type="date" {...inputProps("endDate")} />
+                </FormField>
+              )}
               <FormField
                 id={fieldId("startTime")}
-                label="Start Time"
+                label="Start Time (UTC)"
                 required
                 error={errors.startTime}
               >
                 <input type="time" {...inputProps("startTime")} />
               </FormField>
-              <FormField id={fieldId("endTime")} label="End Time" required error={errors.endTime}>
+              <FormField id={fieldId("endTime")} label="End Time (UTC)" required error={errors.endTime}>
                 <input type="time" {...inputProps("endTime")} />
               </FormField>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-3">
+            <div className="grid gap-5 sm:grid-cols-2">
               <FormField
                 id={fieldId("expectedAttendance")}
                 label="Expected Attendees"
@@ -325,19 +411,6 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
                     className={cn(inputProps("ticketPrice").className, "pl-7")}
                   />
                 </div>
-              </FormField>
-
-              <FormField id={fieldId("status")} label="Event Status" required error={errors.status}>
-                <select {...inputProps("status")}>
-                  <option value="" disabled>
-                    Select a status
-                  </option>
-                  {STATUS_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
               </FormField>
             </div>
 
@@ -377,16 +450,15 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
             <FormField
               id={fieldId("imageUrl")}
               label="Event Image URL"
-              required
               error={errors.imageUrl}
-              hint="A link to an image shown next to the event"
+              hint="Optional. A link to an image shown next to the event"
             >
               <div className="flex items-start gap-3">
                 <input
                   type="url"
                   inputMode="url"
                   placeholder="https://example.com/image.jpg"
-                  {...inputProps("imageUrl")}
+                  {...inputProps("imageUrl", false)}
                 />
                 {showImagePreview && (
                   <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
@@ -424,7 +496,13 @@ export default function CreateEventModal({ onClose }: CreateEventModalProps) {
               disabled={isSubmitting}
               className="h-11 rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
             >
-              {isSubmitting ? "Creating..." : "Create Event"}
+              {isSubmitting
+                ? isEditing
+                  ? "Saving..."
+                  : "Creating..."
+                : isEditing
+                  ? "Save"
+                  : "Create Event"}
             </button>
           </div>
         </form>

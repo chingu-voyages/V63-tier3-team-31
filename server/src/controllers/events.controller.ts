@@ -1,14 +1,27 @@
 import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
-import { calculateEventStatus } from "../utils/eventStatus.js";
+import { withEventStatus } from "../utils/eventStatus.js";
 import { getHost } from "../middlewares/requireAuth.js";
 import {
+  cancelEvent,
+  checkInAttendee,
+  createAttendee,
   createEvent,
   deleteEvent,
+  editAttendee,
   loadEventAttendees,
   loadEventDetails,
+  searchEventAttendeeNames,
+  undoCheckInAttendee,
+  updateEvent,
 } from "../services/event.service.js";
+import {
+  DUPLICATE_ATTENDEE,
+  validateCreateAttendee,
+} from "../validators/createAttendee.validator.js";
+import { validateEditAttendee } from "../validators/editAttendee.validator.js";
 import { validateCreateEvent } from "../validators/createEvent.validator.js";
+import { validateUpdateEvent } from "../validators/createEvent.validator.js";
 
 function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -53,8 +66,7 @@ export function createEventsController(db: Db) {
       const { event, attendeeCounts } = eventDetails;
 
       res.status(200).json({
-        ...event,
-        status: calculateEventStatus(event),
+        ...withEventStatus(event),
         registeredAttendeeCount: attendeeCounts.registeredAttendeeCount,
         confirmedCheckInCount: attendeeCounts.confirmedCheckInCount,
         ticketRevenue: formatRevenue(
@@ -91,12 +103,24 @@ export function createEventsController(db: Db) {
         return;
       }
 
+      const attendeeId = req.query.attendeeId;
+      if (
+        attendeeId !== undefined &&
+        (typeof attendeeId !== "string" || !isUuid(attendeeId))
+      ) {
+        res.status(400).json({
+          error: "Attendee ID must be a valid UUID",
+        });
+        return;
+      }
+
       const eventAttendees = await loadEventAttendees(
         db,
         getHost(res).id,
         eventId,
         limit,
         offset,
+        attendeeId,
       );
       if (!eventAttendees) {
         res.status(404).json({ error: "Event not found" });
@@ -118,6 +142,215 @@ export function createEventsController(db: Db) {
     }
   }
 
+  async function searchAttendeeNames(req: Request, res: Response) {
+    try {
+      const { eventId } = req.params;
+      if (typeof eventId !== "string" || !isUuid(eventId)) {
+        res.status(400).json({ error: "Event ID must be a valid UUID" });
+        return;
+      }
+
+      const rawSearchTerm = req.query.q;
+      if (typeof rawSearchTerm !== "string") {
+        res.status(400).json({ error: "Search keyword is required" });
+        return;
+      }
+
+      const searchTerm = rawSearchTerm.trim();
+      if (!searchTerm) {
+        res.status(400).json({ error: "Search keyword is required" });
+        return;
+      }
+      if (searchTerm.length > 100) {
+        res.status(400).json({
+          error: "Search keyword must be 100 characters or fewer",
+        });
+        return;
+      }
+
+      const suggestions = await searchEventAttendeeNames(
+        db,
+        getHost(res).id,
+        eventId,
+        searchTerm,
+      );
+      if (!suggestions) {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+
+      res.status(200).json({ suggestions });
+    } catch (error) {
+      console.error("search event attendee names failed", error);
+      res.status(500).json({ error: "Could not search event attendees" });
+    }
+  }
+
+  async function addEventAttendee(req: Request, res: Response) {
+    const { eventId } = req.params;
+    if (typeof eventId !== "string" || !isUuid(eventId)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+
+    const result = validateCreateAttendee(req.body);
+    if (!result.ok) {
+      res.status(400).json({
+        error: "Please check the highlighted fields",
+        fields: result.errors,
+      });
+      return;
+    }
+
+    try {
+      const created = await createAttendee(
+        db,
+        getHost(res).id,
+        eventId,
+        result.value,
+      );
+      if (created.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (created.kind === "duplicate") {
+        res.status(409).json({ error: DUPLICATE_ATTENDEE });
+        return;
+      }
+
+      res.status(201).json({ attendee: created.attendee });
+    } catch (error) {
+      console.error("add event attendee failed", error);
+      res.status(500).json({ error: "Could not add event attendee" });
+    }
+  }
+
+  async function editEventAttendee(req: Request, res: Response) {
+    const { eventId, attendeeId } = req.params;
+    if (typeof eventId !== "string" || !isUuid(eventId)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+    if (typeof attendeeId !== "string" || !isUuid(attendeeId)) {
+      res.status(400).json({ error: "Attendee ID must be a valid UUID" });
+      return;
+    }
+
+    const result = validateEditAttendee(req.body);
+    if (!result.ok) {
+      res.status(400).json({
+        error: "Please check the highlighted fields",
+        fields: result.errors,
+      });
+      return;
+    }
+
+    try {
+      const updated = await editAttendee(
+        db,
+        getHost(res).id,
+        eventId,
+        attendeeId,
+        result.value,
+      );
+      if (updated.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (updated.kind === "attendee_not_found") {
+        res.status(404).json({ error: "Attendee not found" });
+        return;
+      }
+      if (updated.kind === "duplicate") {
+        res.status(409).json({ error: DUPLICATE_ATTENDEE });
+        return;
+      }
+
+      res.status(200).json({
+        message: "Attendee updated successfully",
+        attendee: updated.attendee,
+      });
+    } catch (error) {
+      console.error("edit event attendee failed", error);
+      res.status(500).json({ error: "Could not update attendee" });
+    }
+  }
+
+  async function checkInEventAttendee(req: Request, res: Response) {
+    const { eventId, attendeeId } = req.params;
+    if (typeof eventId !== "string" || !isUuid(eventId)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+    if (typeof attendeeId !== "string" || !isUuid(attendeeId)) {
+      res.status(400).json({ error: "Attendee ID must be a valid UUID" });
+      return;
+    }
+
+    try {
+      const result = await checkInAttendee(
+        db,
+        getHost(res).id,
+        eventId,
+        attendeeId,
+      );
+      if (result.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (result.kind === "attendee_not_found") {
+        res.status(404).json({ error: "Attendee not found" });
+        return;
+      }
+
+      res.status(200).json({ attendee: result.attendee });
+    } catch (error) {
+      console.error("check in event attendee failed", error);
+      res.status(500).json({ error: "Could not check in event attendee" });
+    }
+  }
+
+  async function undoCheckInEventAttendee(req: Request, res: Response) {
+    const { eventId, attendeeId } = req.params;
+    if (typeof eventId !== "string" || !isUuid(eventId)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+    if (typeof attendeeId !== "string" || !isUuid(attendeeId)) {
+      res.status(400).json({ error: "Attendee ID must be a valid UUID" });
+      return;
+    }
+
+    try {
+      const result = await undoCheckInAttendee(
+        db,
+        getHost(res).id,
+        eventId,
+        attendeeId,
+      );
+      if (result.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (result.kind === "attendee_not_found") {
+        res.status(404).json({ error: "Attendee not found" });
+        return;
+      }
+      if (result.kind === "already_not_checked_in") {
+        res.status(409).json({ error: "Attendee is not checked in" });
+        return;
+      }
+
+      res.status(200).json({
+        message: "Attendee check-in undone successfully",
+        attendee: result.attendee,
+      });
+    } catch (error) {
+      console.error("undo attendee check-in failed", error);
+      res.status(500).json({ error: "Could not undo attendee check-in" });
+    }
+  }
+
   const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   /**
@@ -136,10 +369,71 @@ export function createEventsController(db: Db) {
 
     try {
       const event = await createEvent(db, getHost(res).id, result.value);
-      res.status(201).json({ event });
+      res.status(201).json({ event: withEventStatus(event) });
     } catch (error) {
       console.error("create event failed", error);
       res.status(500).json({ error: "Could not create the event" });
+    }
+  }
+
+  /**
+   * PUT /api/events/:id: Fully updates one of the signed-in Host's Events.
+   */
+  async function update(req: Request, res: Response) {
+    const id = String(req.params.id);
+    if (!isUuid(id)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+
+    const result = validateUpdateEvent(req.body);
+    if (!result.ok) {
+      res.status(400).json({
+        error: "Please check the highlighted fields",
+        fields: result.errors,
+      });
+      return;
+    }
+
+    try {
+      const event = await updateEvent(db, getHost(res).id, id, result.value);
+      if (!event) {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      res.status(200).json({ event: withEventStatus(event) });
+    } catch (error) {
+      console.error("update event failed", error);
+      res.status(500).json({ error: "Could not update the event" });
+    }
+  }
+
+  /**
+   * PATCH /api/events/:id/cancel: Cancels one of the signed-in Host's Events.
+   * 200 with `{ event }` (also when it was already cancelled), 404 when the Host has
+   * no such Event, 409 when the Event has already ended.
+   */
+  async function cancel(req: Request, res: Response) {
+    const id = String(req.params.id);
+    if (!isUuid(id)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+
+    try {
+      const result = await cancelEvent(db, getHost(res).id, id);
+      if (result.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (result.kind === "already_completed") {
+        res.status(409).json({ error: "A completed event cannot be cancelled" });
+        return;
+      }
+      res.status(200).json({ event: withEventStatus(result.event) });
+    } catch (error) {
+      console.error("cancel event failed", error);
+      res.status(500).json({ error: "Could not cancel the event" });
     }
   }
 
@@ -168,5 +462,17 @@ export function createEventsController(db: Db) {
     }
   }
 
-  return { getEventDetails, getEventAttendees, create, remove };
+  return {
+    getEventDetails,
+    getEventAttendees,
+    searchAttendeeNames,
+    addEventAttendee,
+    editEventAttendee,
+    checkInEventAttendee,
+    undoCheckInEventAttendee,
+    create,
+    update,
+    cancel,
+    remove,
+  };
 }

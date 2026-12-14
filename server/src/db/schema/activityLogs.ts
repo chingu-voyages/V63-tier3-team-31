@@ -13,9 +13,12 @@ import { attendees } from "./attendees.js";
 
 export const activityTypeEnum = pgEnum("activity_type", [
     "event_created",
+    "event_edited",
     "event_status_changed",
     "attendee_added",
     "attendee_checked_in",
+    "attendee_check_in_undone",
+    "attendee_edited",
     "check_in_reversed",
 ]);
 

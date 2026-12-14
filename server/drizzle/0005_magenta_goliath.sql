@@ -1,0 +1,1 @@
+ALTER TYPE "public"."activity_type" ADD VALUE 'attendee_check_in_undone' BEFORE 'check_in_reversed';

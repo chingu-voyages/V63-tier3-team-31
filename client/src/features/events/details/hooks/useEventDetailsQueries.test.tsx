@@ -29,6 +29,7 @@ const event: EventDetailsResponse = {
   currency: "USD",
   registrationLink: null,
   imageUrl: null,
+  isCancelled: false,
   status: "upcoming",
   createdAt: "2026-12-01T10:00:00.000Z",
   updatedAt: "2026-12-01T10:00:00.000Z",

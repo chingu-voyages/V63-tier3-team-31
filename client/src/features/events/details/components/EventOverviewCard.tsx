@@ -1,8 +1,10 @@
 import { useState } from "react";
 import {
   CalendarDays,
+  CalendarX2,
   Clock3,
   MapPin,
+  Pencil,
   Tag,
   Trash2,
 } from "lucide-react";
@@ -35,11 +37,16 @@ function formatEventTime(value: string) {
 
 interface EventOverviewCardProps {
   event: EventDetailsResponse;
+  onEdit?: () => void;
+  /** Shown only while the Event can still be cancelled (upcoming or ongoing). */
+  onCancel?: () => void;
   onDelete: () => void;
 }
 
 export default function EventOverviewCard({
   event,
+  onEdit,
+  onCancel,
   onDelete,
 }: EventOverviewCardProps) {
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
@@ -70,14 +77,36 @@ export default function EventOverviewCard({
             </span>
             {statusLabel}
           </span>
-          <button
-            type="button"
-            onClick={onDelete}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-destructive/30 bg-card px-3 text-sm font-medium text-destructive transition hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30"
-          >
-            <Trash2 className="size-4" />
-            Delete event
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <Pencil className="size-4" />
+                Edit event
+              </button>
+            )}
+            {onCancel && (
+              <button
+                type="button"
+                onClick={onCancel}
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-medium text-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <CalendarX2 className="size-4" />
+                Cancel event
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDelete}
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-destructive/30 bg-card px-3 text-sm font-medium text-destructive transition hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30"
+            >
+              <Trash2 className="size-4" />
+              Delete event
+            </button>
+          </div>
         </div>
 
         <div className="min-w-0">

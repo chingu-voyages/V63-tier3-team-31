@@ -59,7 +59,7 @@ async function addEvent(
       expectedAttendance: 50,
       ticketPrice: "0.00",
       currency: "USD",
-      status,
+      isCancelled: status === "cancelled",
     })
     .returning();
 }

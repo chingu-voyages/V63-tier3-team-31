@@ -56,7 +56,6 @@ test("shows summary counts, orders event cards, and renders their details", asyn
   const ongoing = await createEvent({
     name: "Ongoing E2E",
     venue: "Ongoing Hall",
-    status: "ongoing",
     startAt: relativeDate(-HOUR),
     endAt: relativeDate(HOUR),
   });
@@ -75,14 +74,13 @@ test("shows summary counts, orders event cards, and renders their details", asyn
   const completed = await createEvent({
     name: "Completed E2E",
     venue: "Completed Hall",
-    status: "completed",
     startAt: relativeDate(-2 * DAY),
     endAt: relativeDate(-2 * DAY + 2 * HOUR),
   });
   const cancelled = await createEvent({
     name: "Cancelled E2E",
     venue: "Cancelled Hall",
-    status: "cancelled",
+    cancelled: true,
     startAt: relativeDate(3 * DAY),
     endAt: relativeDate(3 * DAY + 2 * HOUR),
   });
@@ -194,7 +192,6 @@ test("uses the Ongoing and Upcoming status filters", async ({
   await createEvent({
     name: "Filter Ongoing",
     venue: "Ongoing Venue",
-    status: "ongoing",
     startAt: relativeDate(-HOUR),
     endAt: relativeDate(HOUR),
   });

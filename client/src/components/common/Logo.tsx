@@ -1,5 +1,6 @@
 import { CalendarCheck } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
+import { useAuth } from "@/features/auth/context/AuthContext";
 
 type LogoProps = {
     showText?: "always" | "never" | "responsive";
@@ -16,9 +17,20 @@ export default function Logo({
         responsive: "hidden sm:inline",
     };
 
+    const { user } = useAuth();
+    const { pathname } = useLocation();
+
+    // Logged-in users (including guests) treat the dashboard as home.
+    const homePath = user ? "/dashboard" : "/";
+
+    // A client-side navigation to the page you're already on does nothing,
+    // so reload the document instead to make the logo always reset the page.
+    const isOnHomePage = pathname === homePath;
+
     return (
         <Link
-            to="/"
+            to={homePath}
+            reloadDocument={isOnHomePage}
             aria-label="EventSphere AI home"
             className={`inline-flex items-center gap-3 ${className}`}
         >

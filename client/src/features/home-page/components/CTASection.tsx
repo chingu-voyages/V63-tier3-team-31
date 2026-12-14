@@ -1,6 +1,9 @@
 import { Button } from "@/components/ui/button";
+import { useSignUpModal } from "@/features/auth/context/SignUpModalContext";
 
 export default function CTASection() {
+    const { openLogin } = useSignUpModal();
+
     return (
         <section className="bg-primary px-6 py-16 text-center text-primary-foreground">
 
@@ -18,6 +21,7 @@ export default function CTASection() {
                 <Button
                     size="lg"
                     className="mt-8 bg-background text-primary hover:bg-background/90"
+                    onClick={openLogin}
                 >
                     Get Started
                 </Button>

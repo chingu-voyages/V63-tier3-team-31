@@ -54,6 +54,7 @@ type RenderOptions = {
 const defaultUser: User = {
   id: "user-1",
   name: "Ada Lovelace",
+  email: "anna@example.com",
   accountType: "registered",
 };
 
@@ -119,6 +120,7 @@ function makeEvent(
     currency: "USD",
     registrationLink: null,
     imageUrl: null,
+    isCancelled: status === "cancelled",
     status,
     createdAt: "2026-12-01T10:00:00.000Z",
     updatedAt: "2026-12-01T10:00:00.000Z",

@@ -19,14 +19,18 @@ afterEach(async () => {
   await testDb.close();
 });
 
+// A few days ahead, so the Event always counts as upcoming whenever the tests run.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const startAt = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS + 3 * DAY_MS + 18 * HOUR_MS);
+
 const validEvent = {
   name: "Launch party",
   venue: "Town Hall, 1 Main St",
-  startAt: "2026-12-10T18:00:00.000Z",
-  endAt: "2026-12-10T21:00:00.000Z",
+  startAt: startAt.toISOString(),
+  endAt: new Date(startAt.getTime() + 3 * HOUR_MS).toISOString(),
   expectedAttendance: 120,
   ticketPrice: 15.5,
-  status: "upcoming",
   description: "Celebrating our product launch with the community.",
   registrationLink: "https://example.com/register",
   imageUrl: "https://example.com/launch.png",
@@ -57,7 +61,8 @@ describe("POST /api/events", () => {
       expectedAttendance: 120,
       ticketPrice: "15.50",
       currency: "USD",
-      status: "upcoming",
+      isCancelled: false,
+      status: expect.any(String),
       description: validEvent.description,
       registrationLink: "https://example.com/register",
       imageUrl: "https://example.com/launch.png",
@@ -103,6 +108,16 @@ describe("POST /api/events", () => {
     expect(res.body.event.venue).toBe("Hall");
   });
 
+  it("accepts an Event without an image", async () => {
+    const { browser } = await signedInBrowser();
+    const { imageUrl: _omit, ...withoutImage } = validEvent;
+
+    const res = await browser.post("/api/events").send({ ...withoutImage, imageUrl: "  " });
+
+    expect(res.status).toBe(201);
+    expect(res.body.event.imageUrl).toBeNull();
+  });
+
   it("accepts an image link with a query string after the extension", async () => {
     const { browser } = await signedInBrowser();
 
@@ -140,9 +155,7 @@ describe("POST /api/events", () => {
       endAt: "This is a required field",
       expectedAttendance: "This is a required field",
       ticketPrice: "This is a required field",
-      status: "This is a required field",
       description: "This is a required field",
-      imageUrl: "This is a required field",
     });
     expect(await testDb.db.select().from(events)).toHaveLength(0);
   });
@@ -187,17 +200,11 @@ describe("POST /api/events", () => {
     ],
     [
       "an end time before the start time",
-      { endAt: "2026-12-10T17:00:00.000Z" },
+      { endAt: new Date(startAt.getTime() - HOUR_MS).toISOString() },
       "endAt",
       "End time must be after the start time",
     ],
     ["an invalid date", { startAt: "not a date" }, "startAt", "Must be a valid date and time"],
-    [
-      "an unknown status",
-      { status: "postponed" },
-      "status",
-      "Must be one of: upcoming, ongoing, completed, cancelled",
-    ],
     [
       "a negative attendance",
       { expectedAttendance: -1 },

@@ -18,11 +18,38 @@ export function createEventsRouter(db: Db, options: AuthOptions) {
     requireAuth,
     eventsController.getEventAttendees,
   );
+  router.get(
+    "/:eventId/attendees/search",
+    requireAuth,
+    eventsController.searchAttendeeNames,
+  );
+  router.post(
+    "/:eventId/attendees",
+    requireAuth,
+    eventsController.addEventAttendee,
+  );
+  router.put(
+    "/:eventId/attendees/:attendeeId",
+    requireAuth,
+    eventsController.editEventAttendee,
+  );
+  router.post(
+    "/:eventId/attendees/:attendeeId/check-in",
+    requireAuth,
+    eventsController.checkInEventAttendee,
+  );
+  router.delete(
+    "/:eventId/attendees/:attendeeId/check-in",
+    requireAuth,
+    eventsController.undoCheckInEventAttendee,
+  );
   router.get("/:eventId", requireAuth, eventsController.getEventDetails);
 
   router.get("/", dashboard.getEvents);
   router.get("/summary", dashboard.getEventsSummary);
   router.post("/", requireAuth, eventsController.create);
+  router.put("/:id", requireAuth, eventsController.update);
+  router.patch("/:id/cancel", requireAuth, eventsController.cancel);
   router.delete("/:id", requireAuth, eventsController.remove);
 
   return router;

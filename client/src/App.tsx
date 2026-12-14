@@ -4,6 +4,7 @@ import Home from "./features/home-page/Home";
 import Dashboard from "./features/dashboard/Dashboard";
 import DashboardLayout from "./components/layouts/DashboardLayout";
 import Account from "./features/account/Account";
+import Settings from "./features/settings/Settings";
 import Analytics from "./features/analytics/Analytics";
 import CheckIn from "./features/check-in/CheckIn";
 import Events from "./features/events/Events";
@@ -27,6 +28,7 @@ export default function App() {
             <Route path="check-in" element={<CheckIn />} />
             <Route path="analytics" element={<Analytics />} />
             <Route path="account" element={<Account />} />
+            <Route path="settings/:section?" element={<Settings />} />
           </Route >
         </Route>
 

@@ -135,5 +135,4 @@ flowchart LR
 | **Banto-Laczi Klára** | Web Developer | [GitHub](https://github.com/bantoklara) / [LinkedIn](https://www.linkedin.com/in/banto-laczi-klara/)                   |
 | **Pratyusha Dasari**  | Web Developer | [GitHub](https://github.com/pratyusha-ds) / [LinkedIn](https://www.linkedin.com/in/pratyusha-ds/)                      |
 | **Mohamed Ouederni**  | Web Developer | [GitHub](https://github.com/9-barristanselmy-9) / [LinkedIn](https://www.linkedin.com/in/mohamed-ouederni-0bb11ab4/)   |
-| **Sasikumar**         | Web Developer |                                                                                                                        |
-| **Eduard**            | Web Developer |                                                                                                                        |
+

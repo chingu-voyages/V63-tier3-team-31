@@ -2,29 +2,12 @@ import { Button } from "@/components/ui/button";
 import DashboardPreview from "../previews/DashboardPreview";
 import MobileDashboardPreview from "../previews/MobileDashboardPreview";
 import { useSignUpModal } from "@/features/auth/context/SignUpModalContext";
-import { useState } from "react";
-import { toast } from "sonner";
-import { ApiError } from "@/lib/ApiError";
+import { useGuestLogin } from "@/features/auth/hooks/useGuestLogin";
 
 export default function HeroSection() {
-    const { openSignUp, handleGuestLogin } = useSignUpModal();
-    const [isSubmitting, setIsSubmitting] = useState(false);
+    const { openSignUp } = useSignUpModal();
+    const { loginAsGuest, isSubmitting } = useGuestLogin();
 
-    async function onGuestLogin() {
-        setIsSubmitting(true);
-
-        try {
-            await handleGuestLogin();
-        } catch (error) {
-            if (error instanceof ApiError) {
-                toast.error("Connection lost. Please try again", {
-                    id: "conneciton-lost",
-                });
-            }
-        } finally {
-            setIsSubmitting(false);
-        }
-    }
     return (
         <section id="home" className="gray-container landing-section lg:border-b">
 
@@ -55,7 +38,7 @@ export default function HeroSection() {
                         size="lg"
                         variant="outline"
                         disabled={isSubmitting}
-                        onClick={onGuestLogin}
+                        onClick={loginAsGuest}
                     >
                         {isSubmitting ? "Please wait..." : "Continue as Guest"}
                     </Button>

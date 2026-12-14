@@ -1,8 +1,9 @@
 import type {
   CreateEventPayload,
   CreateEventServerField,
-  EventStatus,
+  EventType,
 } from "../types";
+import type { EventResponse } from "@/features/dashboard/types";
 
 export const NAME_MAX_WORDS = 50;
 export const DESCRIPTION_MAX_WORDS = 200;
@@ -18,23 +19,22 @@ export const INCOMPLETE_URL_MESSAGE =
 export const IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "gif", "webp", "avif"] as const;
 export const IMAGE_EXTENSION_MESSAGE = `The image link must point to an image file ending in ${IMAGE_EXTENSIONS.map((e) => `.${e}`).join(", ")}`;
 
-export const STATUS_OPTIONS: { value: EventStatus; label: string }[] = [
-  { value: "upcoming", label: "Upcoming" },
-  { value: "ongoing", label: "Ongoing" },
-  { value: "completed", label: "Completed" },
-  { value: "cancelled", label: "Cancelled" },
+export const EVENT_TYPE_OPTIONS: { value: EventType; label: string }[] = [
+  { value: "physical", label: "Physical" },
+  { value: "virtual", label: "Virtual" },
 ];
 
 /** What the form holds: every input's raw string value. */
 export interface CreateEventFormValues {
   name: string;
+  eventType: EventType | "";
   venue: string;
   date: string; // yyyy-mm-dd from <input type="date">
+  endDate: string; // yyyy-mm-dd from <input type="date">
   startTime: string; // HH:mm from <input type="time">
   endTime: string;
   expectedAttendance: string;
   ticketPrice: string;
-  status: EventStatus | "";
   description: string;
   registrationLink: string;
   imageUrl: string;
@@ -46,13 +46,14 @@ export type CreateEventFormErrors = Partial<Record<CreateEventField, string>>;
 /** Fields in the order they appear on the form, so the first error can get focus. */
 export const FIELD_ORDER: CreateEventField[] = [
   "name",
+  "eventType",
   "venue",
   "date",
+  "endDate",
   "startTime",
   "endTime",
   "expectedAttendance",
   "ticketPrice",
-  "status",
   "description",
   "registrationLink",
   "imageUrl",
@@ -60,13 +61,14 @@ export const FIELD_ORDER: CreateEventField[] = [
 
 export const EMPTY_FORM: CreateEventFormValues = {
   name: "",
+  eventType: "physical",
   venue: "",
   date: "",
+  endDate: "",
   startTime: "",
   endTime: "",
   expectedAttendance: "",
   ticketPrice: "",
-  status: "upcoming",
   description: "",
   registrationLink: "",
   imageUrl: "",
@@ -115,10 +117,14 @@ export function hasImageExtension(value: string): boolean {
   }
 }
 
-/** A local date + time from the form as a Date, or null when either is missing/invalid. */
+/**
+ * A date + time from the form as a Date, or null when either is missing/invalid.
+ * The form's dates and times are in UTC (labelled as such), so attendees in other
+ * time zones get an unambiguous start and end time.
+ */
 function toDate(date: string, time: string): Date | null {
   if (!date || !time) return null;
-  const value = new Date(`${date}T${time}`);
+  const value = new Date(`${date}T${time}Z`);
   return Number.isNaN(value.getTime()) ? null : value;
 }
 
@@ -147,17 +153,25 @@ export function validateField(
     case "description":
       return required(value) ?? wordLimit(value, DESCRIPTION_MAX_WORDS);
 
+    case "eventType":
+      return value === "physical" || value === "virtual"
+        ? undefined
+        : REQUIRED_MESSAGE;
+
     case "venue":
+      if (values.eventType === "virtual") return undefined;
+      return required(value);
+
     case "date":
+    case "endDate":
     case "startTime":
-    case "status":
       return required(value);
 
     case "endTime": {
       const missing = required(value);
       if (missing) return missing;
       const start = toDate(values.date, values.startTime);
-      const end = toDate(values.date, values.endTime);
+      const end = toDate(values.endDate || values.date, values.endTime);
       return start && end && end <= start
         ? "End time must be after the start time"
         : undefined;
@@ -186,55 +200,82 @@ export function validateField(
         : undefined;
 
     case "imageUrl": {
-      const missing = required(value);
-      if (missing) return missing;
+      if (!value.trim()) return undefined;
       if (!isHttpUrl(value.trim())) return INCOMPLETE_URL_MESSAGE;
       return hasImageExtension(value.trim()) ? undefined : IMAGE_EXTENSION_MESSAGE;
     }
   }
 }
 
-export function validateForm(values: CreateEventFormValues): CreateEventFormErrors {
+export function validateForm(
+  values: CreateEventFormValues,
+  includeEndDate = false,
+): CreateEventFormErrors {
   const errors: CreateEventFormErrors = {};
   for (const field of FIELD_ORDER) {
+    if (field === "endDate" && !includeEndDate) continue;
     const error = validateField(field, values);
     if (error) errors[field] = error;
   }
   return errors;
 }
 
-/** Turns valid form values into the POST /api/events body. */
+/** Turns valid form values into the POST /api/events or PUT /api/events/:id body. */
 export function toCreateEventPayload(values: CreateEventFormValues): CreateEventPayload {
   const startAt = toDate(values.date, values.startTime);
-  const endAt = toDate(values.date, values.endTime);
-  if (!startAt || !endAt || !values.status) {
+  const endAt = toDate(values.endDate || values.date, values.endTime);
+  if (!startAt || !endAt || !values.eventType) {
     throw new Error("toCreateEventPayload needs validated form values");
   }
 
   const registrationLink = values.registrationLink.trim();
+  const imageUrl = values.imageUrl.trim();
 
   return {
     name: values.name.trim(),
-    venue: values.venue.trim(),
+    eventType: values.eventType,
+    venue: values.venue.trim() || null,
     startAt: startAt.toISOString(),
     endAt: endAt.toISOString(),
     expectedAttendance: Number(values.expectedAttendance),
     ticketPrice: values.ticketPrice.trim(),
-    status: values.status,
     description: values.description.trim(),
     ...(registrationLink ? { registrationLink } : {}),
-    imageUrl: values.imageUrl.trim(),
+    imageUrl: imageUrl || null,
+  };
+}
+
+/** Converts an Event response into the UTC date/time strings used by the form. */
+export function toEventFormValues(event: EventResponse): CreateEventFormValues {
+  const startAt = new Date(event.startAt);
+  const endAt = new Date(event.endAt);
+  const utcDate = (date: Date) => date.toISOString().slice(0, 10);
+  const utcTime = (date: Date) => date.toISOString().slice(11, 16);
+
+  return {
+    name: event.name,
+    eventType: event.eventType,
+    venue: event.venue ?? "",
+    date: utcDate(startAt),
+    endDate: utcDate(endAt),
+    startTime: utcTime(startAt),
+    endTime: utcTime(endAt),
+    expectedAttendance: String(event.expectedAttendance),
+    ticketPrice: event.ticketPrice,
+    description: event.description,
+    registrationLink: event.registrationLink ?? "",
+    imageUrl: event.imageUrl ?? "",
   };
 }
 
 const SERVER_TO_FORM_FIELD: Partial<Record<CreateEventServerField, CreateEventField>> = {
   name: "name",
+  eventType: "eventType",
   venue: "venue",
   startAt: "startTime",
   endAt: "endTime",
   expectedAttendance: "expectedAttendance",
   ticketPrice: "ticketPrice",
-  status: "status",
   description: "description",
   registrationLink: "registrationLink",
   imageUrl: "imageUrl",

@@ -15,7 +15,7 @@ export default function NavBar() {
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [activeLink, setActiveLink] = useState("#home");
 
-    const { openSignUp } = useSignUpModal();
+    const { openSignUp, openLogin } = useSignUpModal();
 
     function handleNavClick(href: string) {
         setActiveLink(href);
@@ -79,7 +79,7 @@ export default function NavBar() {
 
                 {/* Tablet & desktop action buttons */}
                 <div className="hidden shrink-0 items-center gap-3 md:flex">
-                    <Button variant="outline">
+                    <Button variant="outline" onClick={openLogin}>
                         Log in
                     </Button>
 
@@ -130,7 +130,14 @@ export default function NavBar() {
 
                     {/* Mobile action buttons */}
                     <div className="mt-8 flex flex-col gap-3 border-t pt-8">
-                        <Button size="lg" variant="outline">
+                        <Button
+                            size="lg"
+                            variant="outline"
+                            onClick={() => {
+                                setIsMenuOpen(false);
+                                openLogin();
+                            }}
+                        >
                             Log in
                         </Button>
 

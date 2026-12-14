@@ -54,7 +54,7 @@ test("shows required-field validation when the form is submitted empty", async (
   await expect(dialog.getByRole("alert")).toContainText(
     "Please fix the highlighted fields before submitting.",
   );
-  await expect(dialog.getByText("This is a required field")).toHaveCount(9);
+  await expect(dialog.getByText("This is a required field")).toHaveCount(8);
   await expect(dialog.getByLabel("Event Name")).toHaveAttribute(
     "aria-invalid",
     "true",

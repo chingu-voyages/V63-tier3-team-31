@@ -166,9 +166,10 @@ export default function CreateEventModal({ onClose, event }: CreateEventModalPro
     }
 
     // A link to a web page passes the URL check but can't be shown as an image.
+    // The image is optional, so only a link that was entered (or changed) is checked.
     const imageChanged =
-      !isEditing ||
-      values.imageUrl.trim() !== initialValues.imageUrl.trim();
+      values.imageUrl.trim() !== "" &&
+      (!isEditing || values.imageUrl.trim() !== initialValues.imageUrl.trim());
     if (imageChanged) {
       setIsCheckingImage(true);
       const isImage = await canLoadImage(values.imageUrl.trim());
@@ -347,13 +348,13 @@ export default function CreateEventModal({ onClose, event }: CreateEventModalPro
             </FormField>
 
             <div className={`grid gap-5 ${isEditing ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
-              <FormField id={fieldId("date")} label="Event Date" required error={errors.date}>
+              <FormField id={fieldId("date")} label="Event Date (UTC)" required error={errors.date}>
                 <input type="date" {...inputProps("date")} />
               </FormField>
               {isEditing && (
                 <FormField
                   id={fieldId("endDate")}
-                  label="End Date"
+                  label="End Date (UTC)"
                   required
                   error={errors.endDate}
                 >
@@ -362,13 +363,13 @@ export default function CreateEventModal({ onClose, event }: CreateEventModalPro
               )}
               <FormField
                 id={fieldId("startTime")}
-                label="Start Time"
+                label="Start Time (UTC)"
                 required
                 error={errors.startTime}
               >
                 <input type="time" {...inputProps("startTime")} />
               </FormField>
-              <FormField id={fieldId("endTime")} label="End Time" required error={errors.endTime}>
+              <FormField id={fieldId("endTime")} label="End Time (UTC)" required error={errors.endTime}>
                 <input type="time" {...inputProps("endTime")} />
               </FormField>
             </div>
@@ -449,16 +450,15 @@ export default function CreateEventModal({ onClose, event }: CreateEventModalPro
             <FormField
               id={fieldId("imageUrl")}
               label="Event Image URL"
-              required
               error={errors.imageUrl}
-              hint="A link to an image shown next to the event"
+              hint="Optional. A link to an image shown next to the event"
             >
               <div className="flex items-start gap-3">
                 <input
                   type="url"
                   inputMode="url"
                   placeholder="https://example.com/image.jpg"
-                  {...inputProps("imageUrl")}
+                  {...inputProps("imageUrl", false)}
                 />
                 {showImagePreview && (
                   <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">

@@ -53,7 +53,7 @@ describe("validateForm", () => {
     expect(validateForm(validValues)).toEqual({});
   });
 
-  it("flags every blank required field, but not the registration link", () => {
+  it("flags every blank required field, but not the registration link or image", () => {
     const errors = validateForm({ ...EMPTY_FORM, eventType: "" });
 
     expect(errors).toEqual({
@@ -66,7 +66,6 @@ describe("validateForm", () => {
       ticketPrice: REQUIRED_MESSAGE,
       eventType: REQUIRED_MESSAGE,
       description: REQUIRED_MESSAGE,
-      imageUrl: REQUIRED_MESSAGE,
     });
   });
 
@@ -176,7 +175,7 @@ describe("validateField", () => {
 });
 
 describe("toCreateEventPayload", () => {
-  it("combines the date with the start and end times as local time", () => {
+  it("combines the date with the start and end times as UTC", () => {
     const payload = toCreateEventPayload({
       ...validValues,
       name: "  Launch party  ",
@@ -187,8 +186,8 @@ describe("toCreateEventPayload", () => {
       name: "Launch party",
       eventType: "physical",
       venue: "Town Hall",
-      startAt: new Date("2026-12-10T18:00").toISOString(),
-      endAt: new Date("2026-12-10T21:00").toISOString(),
+      startAt: "2026-12-10T18:00:00.000Z",
+      endAt: "2026-12-10T21:00:00.000Z",
       expectedAttendance: 120,
       ticketPrice: "15.50",
       description: "Celebrating our launch.",
@@ -199,6 +198,12 @@ describe("toCreateEventPayload", () => {
 
   it("leaves out an empty registration link", () => {
     expect(toCreateEventPayload(validValues)).not.toHaveProperty("registrationLink");
+  });
+
+  it("sends a null image when none is given", () => {
+    expect(toCreateEventPayload({ ...validValues, imageUrl: "  " })).toMatchObject({
+      imageUrl: null,
+    });
   });
 
   it("uses a null venue for virtual events without one", () => {

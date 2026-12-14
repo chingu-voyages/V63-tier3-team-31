@@ -117,10 +117,14 @@ export function hasImageExtension(value: string): boolean {
   }
 }
 
-/** A local date + time from the form as a Date, or null when either is missing/invalid. */
+/**
+ * A date + time from the form as a Date, or null when either is missing/invalid.
+ * The form's dates and times are in UTC (labelled as such), so attendees in other
+ * time zones get an unambiguous start and end time.
+ */
 function toDate(date: string, time: string): Date | null {
   if (!date || !time) return null;
-  const value = new Date(`${date}T${time}`);
+  const value = new Date(`${date}T${time}Z`);
   return Number.isNaN(value.getTime()) ? null : value;
 }
 
@@ -196,8 +200,7 @@ export function validateField(
         : undefined;
 
     case "imageUrl": {
-      const missing = required(value);
-      if (missing) return missing;
+      if (!value.trim()) return undefined;
       if (!isHttpUrl(value.trim())) return INCOMPLETE_URL_MESSAGE;
       return hasImageExtension(value.trim()) ? undefined : IMAGE_EXTENSION_MESSAGE;
     }
@@ -226,6 +229,7 @@ export function toCreateEventPayload(values: CreateEventFormValues): CreateEvent
   }
 
   const registrationLink = values.registrationLink.trim();
+  const imageUrl = values.imageUrl.trim();
 
   return {
     name: values.name.trim(),
@@ -237,32 +241,25 @@ export function toCreateEventPayload(values: CreateEventFormValues): CreateEvent
     ticketPrice: values.ticketPrice.trim(),
     description: values.description.trim(),
     ...(registrationLink ? { registrationLink } : {}),
-    imageUrl: values.imageUrl.trim(),
+    imageUrl: imageUrl || null,
   };
 }
 
-/** Converts an Event response into the local date/time strings used by the form. */
+/** Converts an Event response into the UTC date/time strings used by the form. */
 export function toEventFormValues(event: EventResponse): CreateEventFormValues {
   const startAt = new Date(event.startAt);
   const endAt = new Date(event.endAt);
-  const localDate = (date: Date) =>
-    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-      date.getDate(),
-    ).padStart(2, "0")}`;
-  const localTime = (date: Date) =>
-    `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(
-      2,
-      "0",
-    )}`;
+  const utcDate = (date: Date) => date.toISOString().slice(0, 10);
+  const utcTime = (date: Date) => date.toISOString().slice(11, 16);
 
   return {
     name: event.name,
     eventType: event.eventType,
     venue: event.venue ?? "",
-    date: localDate(startAt),
-    endDate: localDate(endAt),
-    startTime: localTime(startAt),
-    endTime: localTime(endAt),
+    date: utcDate(startAt),
+    endDate: utcDate(endAt),
+    startTime: utcTime(startAt),
+    endTime: utcTime(endAt),
     expectedAttendance: String(event.expectedAttendance),
     ticketPrice: event.ticketPrice,
     description: event.description,

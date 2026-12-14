@@ -99,7 +99,7 @@ beforeEach(() => {
 });
 
 describe("CreateEventModal", () => {
-  it("labels every field and marks all but the registration link as required", () => {
+  it("labels every field and marks all but the registration link and image as required", () => {
     renderModal();
 
     const required = [
@@ -112,13 +112,21 @@ describe("CreateEventModal", () => {
       /ticket price/i,
       /event type/i,
       /event description/i,
-      /event image url/i,
     ];
     for (const label of required) {
       expect(field(label)).toHaveAttribute("aria-required", "true");
     }
     expect(field(/registration link/i)).toHaveAttribute("aria-required", "false");
-    expect(screen.getByText("(optional)")).toBeInTheDocument();
+    expect(field(/event image url/i)).toHaveAttribute("aria-required", "false");
+    expect(screen.getAllByText("(optional)")).toHaveLength(2);
+  });
+
+  it("labels the date and time fields as UTC", () => {
+    renderModal();
+
+    expect(screen.getByLabelText(/event date \(utc\)/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/start time \(utc\)/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/end time \(utc\)/i)).toBeInTheDocument();
   });
 
   it("offers physical and virtual event types, and no status field", () => {
@@ -143,7 +151,7 @@ describe("CreateEventModal", () => {
 
     submit();
 
-    expect(screen.getAllByText(REQUIRED)).toHaveLength(9);
+    expect(screen.getAllByText(REQUIRED)).toHaveLength(8);
     expect(field(/event name/i)).toHaveAttribute("aria-invalid", "true");
     expect(field(/event name/i)).toHaveFocus();
     expect(screen.getByRole("alert")).toHaveTextContent(/fix the highlighted fields/i);
@@ -157,7 +165,7 @@ describe("CreateEventModal", () => {
     type(/event venue/i, "Town Hall");
 
     expect(field(/event venue/i)).toHaveAttribute("aria-invalid", "false");
-    expect(screen.getAllByText(REQUIRED)).toHaveLength(8);
+    expect(screen.getAllByText(REQUIRED)).toHaveLength(7);
   });
 
   it("highlights the words past the limit in red and blocks submission", () => {
@@ -195,6 +203,19 @@ describe("CreateEventModal", () => {
     expect(screen.queryByText(/complete URL/i)).not.toBeInTheDocument();
   });
 
+  it("creates the event without an image", async () => {
+    mocks.createEvent.mockResolvedValue({ event: { id: "event-1" } });
+    const { onClose } = renderModal();
+    fillValidForm();
+    type(/event image url/i, "");
+
+    submit();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.canLoadImage).not.toHaveBeenCalled();
+    expect(mocks.createEvent.mock.calls[0][0]).toMatchObject({ imageUrl: null });
+  });
+
   it("creates the event, shows a success toast, refreshes the dashboard and closes", async () => {
     mocks.createEvent.mockResolvedValue({ event: { id: "event-1" } });
     const { onClose, invalidateQueries } = renderModal();
@@ -207,8 +228,8 @@ describe("CreateEventModal", () => {
       name: "Launch party",
       eventType: "physical",
       venue: "Town Hall",
-      startAt: new Date("2026-12-10T18:00").toISOString(),
-      endAt: new Date("2026-12-10T21:00").toISOString(),
+      startAt: "2026-12-10T18:00:00.000Z",
+      endAt: "2026-12-10T21:00:00.000Z",
       expectedAttendance: 120,
       ticketPrice: "15.50",
       description: "Celebrating our launch.",
@@ -230,19 +251,11 @@ describe("CreateEventModal", () => {
     expect(field(/event name/i)).toHaveValue("Launch party");
     expect(field(/event type/i)).toHaveValue("physical");
     expect(field(/event venue/i)).toHaveValue("Town Hall");
-    const localDate = (iso: string) => {
-      const date = new Date(iso);
-      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
-        date.getDate(),
-      ).padStart(2, "0")}`;
-    };
-    expect(field(/event date/i)).toHaveValue(localDate(event.startAt));
-    expect(field(/end date/i)).toHaveValue(localDate(event.endAt));
-    expect(field(/start time/i)).toHaveValue(
-      `${String(new Date(event.startAt).getHours()).padStart(2, "0")}:${String(
-        new Date(event.startAt).getMinutes(),
-      ).padStart(2, "0")}`,
-    );
+    // The form shows the event's times in UTC.
+    expect(field(/event date/i)).toHaveValue("2026-12-10");
+    expect(field(/end date/i)).toHaveValue("2026-12-11");
+    expect(field(/start time/i)).toHaveValue("18:00");
+    expect(field(/end time/i)).toHaveValue("01:00");
 
     type(/event name/i, "Updated launch party");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));

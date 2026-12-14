@@ -108,6 +108,16 @@ describe("POST /api/events", () => {
     expect(res.body.event.venue).toBe("Hall");
   });
 
+  it("accepts an Event without an image", async () => {
+    const { browser } = await signedInBrowser();
+    const { imageUrl: _omit, ...withoutImage } = validEvent;
+
+    const res = await browser.post("/api/events").send({ ...withoutImage, imageUrl: "  " });
+
+    expect(res.status).toBe(201);
+    expect(res.body.event.imageUrl).toBeNull();
+  });
+
   it("accepts an image link with a query string after the extension", async () => {
     const { browser } = await signedInBrowser();
 
@@ -146,7 +156,6 @@ describe("POST /api/events", () => {
       expectedAttendance: "This is a required field",
       ticketPrice: "This is a required field",
       description: "This is a required field",
-      imageUrl: "This is a required field",
     });
     expect(await testDb.db.select().from(events)).toHaveLength(0);
   });

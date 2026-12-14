@@ -40,7 +40,7 @@ export interface NewEventInput {
   ticketPrice: string;
   currency: "USD";
   registrationLink: string | null;
-  imageUrl: string;
+  imageUrl: string | null;
 }
 
 export type FieldErrors = Partial<Record<keyof NewEventInput, string>>;
@@ -114,8 +114,17 @@ function parseUrl(value: unknown): { url: string; error?: string } {
   return { url };
 }
 
+/** The optional event image: blank becomes null, otherwise it must be an http(s) image link. */
+function parseImageUrl(value: unknown): { url: string | null; error?: string } {
+  if (isBlank(value)) return { url: null };
+  const parsed = parseUrl(value);
+  if (parsed.error) return { url: parsed.url, error: parsed.error };
+  if (!hasImageExtension(parsed.url)) return { url: parsed.url, error: IMAGE_EXTENSION_MESSAGE };
+  return { url: parsed.url };
+}
+
 /**
- * Checks a POST /api/events body. Every field is required except `registrationLink`;
+ * Checks a POST /api/events body. Every field is required except `registrationLink` and `imageUrl`;
  * a blank required field gets "This is a required field". `venue` is required for
  * physical events (`eventType` defaults to physical). `startAt`/`endAt` are ISO
  * date-times, so the client combines the event date with the start and end times.
@@ -183,14 +192,9 @@ export function validateCreateEvent(body: unknown): ValidationResult {
     registrationLink = parsed.url;
   }
 
-  let imageUrl = "";
-  if (isBlank(input.imageUrl)) errors.imageUrl = REQUIRED;
-  else {
-    const parsed = parseUrl(input.imageUrl);
-    if (parsed.error) errors.imageUrl = parsed.error;
-    else if (!hasImageExtension(parsed.url)) errors.imageUrl = IMAGE_EXTENSION_MESSAGE;
-    imageUrl = parsed.url;
-  }
+  const image = parseImageUrl(input.imageUrl);
+  if (image.error) errors.imageUrl = image.error;
+  const imageUrl = image.url;
 
   if (Object.keys(errors).length > 0 || !startAt || !endAt) {
     return { ok: false, errors };
@@ -299,15 +303,9 @@ export function validateUpdateEvent(body: unknown): ValidationResult {
     registrationLink = parsed.url;
   }
 
-  let imageUrl = "";
-  if (isBlank(input.imageUrl)) {
-    errors.imageUrl = REQUIRED;
-  } else {
-    const parsed = parseUrl(input.imageUrl);
-    if (parsed.error) errors.imageUrl = parsed.error;
-    else if (!hasImageExtension(parsed.url)) errors.imageUrl = IMAGE_EXTENSION_MESSAGE;
-    imageUrl = parsed.url;
-  }
+  const image = parseImageUrl(input.imageUrl);
+  if (image.error) errors.imageUrl = image.error;
+  const imageUrl = image.url;
 
   if (Object.keys(errors).length > 0 || !startAt || !endAt) {
     return { ok: false, errors };

@@ -53,7 +53,7 @@ export const events = pgTable(
     /** Optional link where Attendees sign up. */
     registrationLink: varchar("registration_link", { length: 2048 }),
 
-    /** Image shown next to the Event. Required by the API; nullable so older rows stay valid. */
+    /** Optional image shown next to the Event; null when the Host didn't add one. */
     imageUrl: varchar("image_url", { length: 2048 }),
 
     /**

@@ -14,7 +14,8 @@ export interface CreateEventPayload {
   ticketPrice: string;
   description: string;
   registrationLink?: string;
-  imageUrl: string;
+  /** Optional; null clears the image. */
+  imageUrl: string | null;
 }
 
 export interface CreateEventResponse {

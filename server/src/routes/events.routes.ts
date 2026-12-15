@@ -19,6 +19,11 @@ export function createEventsRouter(db: Db, options: AuthOptions) {
     eventsController.getEventAttendees,
   );
   router.get(
+    "/:eventId/analytics/metrics",
+    requireAuth,
+    eventsController.getEventAnalyticsMetrics,
+  );
+  router.get(
     "/:eventId/attendees/search",
     requireAuth,
     eventsController.searchAttendeeNames,

@@ -15,6 +15,7 @@ import {
   undoCheckInAttendee,
   updateEvent,
 } from "../services/event.service.js";
+import { loadEventAnalyticsMetrics } from "../services/eventAnalytics.service.js";
 import {
   DUPLICATE_ATTENDEE,
   validateCreateAttendee,
@@ -49,6 +50,31 @@ function formatRevenue(ticketPrice: string, attendeeCount: number) {
 }
 
 export function createEventsController(db: Db) {
+  async function getEventAnalyticsMetrics(req: Request, res: Response) {
+    try {
+      const { eventId } = req.params;
+      if (typeof eventId !== "string" || !isUuid(eventId)) {
+        res.status(400).json({ error: "Event ID must be a valid UUID" });
+        return;
+      }
+
+      const metrics = await loadEventAnalyticsMetrics(
+        db,
+        getHost(res).id,
+        eventId,
+      );
+      if (!metrics) {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+
+      res.status(200).json(metrics);
+    } catch (error) {
+      console.error("get event analytics metrics failed", error);
+      res.status(500).json({ error: "Could not load event analytics metrics" });
+    }
+  }
+
   async function getEventDetails(req: Request, res: Response) {
     try {
       const { eventId } = req.params;
@@ -463,6 +489,7 @@ export function createEventsController(db: Db) {
   }
 
   return {
+    getEventAnalyticsMetrics,
     getEventDetails,
     getEventAttendees,
     searchAttendeeNames,

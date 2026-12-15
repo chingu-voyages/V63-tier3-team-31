@@ -64,6 +64,12 @@ export interface EventAnalyticsReportMetrics {
   noShowRate: number | null;
   noShowRateFinalized: boolean;
   averageCheckInTime: string | null;
+  actualRevenue?: number | string | null;
+  demographics?: {
+    ageRange?: string | null;
+    location?: string | null;
+    occupation?: string | null;
+  } | null;
   promotionalSourceBreakdown: Array<{
     source: string;
     attendeeCount: number;

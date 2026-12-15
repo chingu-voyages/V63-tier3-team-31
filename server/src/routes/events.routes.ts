@@ -23,6 +23,16 @@ export function createEventsRouter(db: Db, options: AuthOptions) {
     requireAuth,
     eventsController.getEventAnalyticsMetrics,
   );
+  router.post(
+    "/:eventId/analytics/report",
+    requireAuth,
+    eventsController.saveEventAnalytics,
+  );
+  router.get(
+    "/:eventId/analytics/report",
+    requireAuth,
+    eventsController.getEventAnalytics,
+  );
   router.get(
     "/:eventId/attendees/search",
     requireAuth,

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "@jest/globals";
 import request from "supertest";
 import { attendees } from "../db/schema/attendees.js";
+import { analyticsReports } from "../db/schema/analyticsReports.js";
 import { events } from "../db/schema/events.js";
 import { users } from "../db/schema/users.js";
 import { createApp } from "../app.js";
@@ -229,5 +230,141 @@ describe("GET /api/events/:eventId/analytics/metrics", () => {
     expect(hidden.body).toEqual({ error: "Event not found" });
     expect(unauthenticated.status).toBe(401);
     expect(invalidId.status).toBe(400);
+  });
+});
+
+describe("saved event analytics reports", () => {
+  const content = {
+    summary: "The event performed well overall.",
+    insights: ["More than half of registrants checked in."],
+    recommendations: ["Promote referral registration for the next event."],
+  };
+
+  it("saves and retrieves an owner-scoped report with deterministic metrics", async () => {
+    const { browser, userId } = await signIn();
+    const event = await addEvent(userId);
+    await addSampleAttendees(event.id);
+
+    const saved = await browser
+      .post(`/api/events/${event.id}/analytics/report`)
+      .send(content);
+
+    expect(saved.status).toBe(200);
+    expect(saved.body.report).toEqual(
+      expect.objectContaining({
+        eventId: event.id,
+        userId,
+        generatedAt: expect.any(String),
+        summary: content.summary,
+        insights: content.insights,
+        recommendations: content.recommendations,
+        metrics: expect.objectContaining({
+          registeredAttendees: 4,
+          expectedAttendees: 8,
+          checkedInAttendees: 2,
+          attendanceRate: 50,
+          noShowRate: 50,
+          noShowRateFinalized: true,
+          averageCheckInTime: "2026-12-10T18:10:00.000Z",
+        }),
+      }),
+    );
+
+    const retrieved = await browser.get(
+      `/api/events/${event.id}/analytics/report`,
+    );
+    expect(retrieved.status).toBe(200);
+    expect(retrieved.body.report).toEqual(saved.body.report);
+  });
+
+  it("regenerating a report replaces it instead of creating duplicates", async () => {
+    const { browser, userId } = await signIn();
+    const event = await addEvent(userId);
+
+    await browser
+      .post(`/api/events/${event.id}/analytics/report`)
+      .send(content);
+    await browser
+      .post(`/api/events/${event.id}/analytics/report`)
+      .send({
+        summary: "Updated analysis.",
+        insights: ["Updated insight."],
+        recommendations: ["Updated recommendation."],
+      });
+
+    const retrieved = await browser.get(
+      `/api/events/${event.id}/analytics/report`,
+    );
+    expect(retrieved.status).toBe(200);
+    expect(retrieved.body.report.summary).toBe("Updated analysis.");
+
+    const reports = await testDb.db.select().from(analyticsReports);
+    expect(reports).toHaveLength(1);
+  });
+
+  it("validates AI summary, insights, and recommendations", async () => {
+    const { browser, userId } = await signIn();
+    const event = await addEvent(userId);
+
+    const missingSummary = await browser
+      .post(`/api/events/${event.id}/analytics/report`)
+      .send({ insights: ["One insight"], recommendations: ["One action"] });
+    expect(missingSummary.status).toBe(400);
+    expect(missingSummary.body).toEqual({ error: "Summary is required" });
+
+    const invalidInsights = await browser
+      .post(`/api/events/${event.id}/analytics/report`)
+      .send({
+        summary: "Valid summary",
+        insights: [],
+        recommendations: ["One action"],
+      });
+    expect(invalidInsights.status).toBe(400);
+    expect(invalidInsights.body.error).toContain("Insights");
+  });
+
+  it("returns 404 for missing reports and events owned by another host", async () => {
+    const { browser, userId } = await signIn();
+    const event = await addEvent(userId);
+
+    const missing = await browser.get(
+      `/api/events/${event.id}/analytics/report`,
+    );
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ error: "Analytics report not found" });
+
+    const [otherUser] = await testDb.db.insert(users).values({}).returning();
+    const otherEvent = await addEvent(otherUser.id);
+    const hidden = await browser.get(
+      `/api/events/${otherEvent.id}/analytics/report`,
+    );
+    const hiddenSave = await browser
+      .post(`/api/events/${otherEvent.id}/analytics/report`)
+      .send(content);
+
+    expect(hidden.status).toBe(404);
+    expect(hidden.body).toEqual({ error: "Event not found" });
+    expect(hiddenSave.status).toBe(404);
+
+    const invalidId = await browser.post(
+      "/api/events/not-a-uuid/analytics/report",
+    );
+    expect(invalidId.status).toBe(400);
+  });
+
+  it("requires authentication to save or retrieve reports", async () => {
+    const { userId } = await signIn();
+    const event = await addEvent(userId);
+
+    const unauthenticatedApp = request(createApp(testDb.db));
+    const save = await unauthenticatedApp
+      .post(`/api/events/${event.id}/analytics/report`)
+      .send(content);
+    const retrieve = await unauthenticatedApp.get(
+      `/api/events/${event.id}/analytics/report`,
+    );
+
+    expect(save.status).toBe(401);
+    expect(retrieve.status).toBe(401);
   });
 });

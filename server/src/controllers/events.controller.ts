@@ -15,7 +15,12 @@ import {
   undoCheckInAttendee,
   updateEvent,
 } from "../services/event.service.js";
-import { loadEventAnalyticsMetrics } from "../services/eventAnalytics.service.js";
+import {
+  loadEventAnalyticsMetrics,
+  loadEventAnalyticsReport,
+  saveEventAnalyticsReport,
+} from "../services/eventAnalytics.service.js";
+import { validateAnalyticsReport } from "../validators/analyticsReport.validator.js";
 import {
   DUPLICATE_ATTENDEE,
   validateCreateAttendee,
@@ -50,6 +55,67 @@ function formatRevenue(ticketPrice: string, attendeeCount: number) {
 }
 
 export function createEventsController(db: Db) {
+  async function saveEventAnalytics(req: Request, res: Response) {
+    try {
+      const { eventId } = req.params;
+      if (typeof eventId !== "string" || !isUuid(eventId)) {
+        res.status(400).json({ error: "Event ID must be a valid UUID" });
+        return;
+      }
+
+      const result = validateAnalyticsReport(req.body);
+      if (!result.ok) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+
+      const saved = await saveEventAnalyticsReport(
+        db,
+        getHost(res).id,
+        eventId,
+        result.value,
+      );
+      if (saved.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+
+      res.status(200).json({ report: saved.report });
+    } catch (error) {
+      console.error("save event analytics report failed", error);
+      res.status(500).json({ error: "Could not save event analytics report" });
+    }
+  }
+
+  async function getEventAnalytics(req: Request, res: Response) {
+    try {
+      const { eventId } = req.params;
+      if (typeof eventId !== "string" || !isUuid(eventId)) {
+        res.status(400).json({ error: "Event ID must be a valid UUID" });
+        return;
+      }
+
+      const report = await loadEventAnalyticsReport(
+        db,
+        getHost(res).id,
+        eventId,
+      );
+      if (report === null) {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (report === undefined) {
+        res.status(404).json({ error: "Analytics report not found" });
+        return;
+      }
+
+      res.status(200).json({ report });
+    } catch (error) {
+      console.error("get event analytics report failed", error);
+      res.status(500).json({ error: "Could not load event analytics report" });
+    }
+  }
+
   async function getEventAnalyticsMetrics(req: Request, res: Response) {
     try {
       const { eventId } = req.params;
@@ -489,6 +555,8 @@ export function createEventsController(db: Db) {
   }
 
   return {
+    saveEventAnalytics,
+    getEventAnalytics,
     getEventAnalyticsMetrics,
     getEventDetails,
     getEventAttendees,

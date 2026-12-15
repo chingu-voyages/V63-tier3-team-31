@@ -1,5 +1,10 @@
 import { and, asc, count, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/types.js";
+import {
+  analyticsReports,
+  type AnalyticsReportContent,
+  type AnalyticsReportMetrics,
+} from "../db/schema/analyticsReports.js";
 import { attendees } from "../db/schema/attendees.js";
 import { events } from "../db/schema/events.js";
 
@@ -91,4 +96,72 @@ export async function loadEventAnalyticsMetrics(
       percentage: percentage(attendeeCount, registeredAttendees),
     })),
   };
+}
+
+export type SaveAnalyticsReportResult =
+  | { kind: "event_not_found" }
+  | { kind: "saved"; report: typeof analyticsReports.$inferSelect };
+
+export async function saveEventAnalyticsReport(
+  db: Db,
+  userId: string,
+  eventId: string,
+  content: AnalyticsReportContent,
+  now = new Date(),
+): Promise<SaveAnalyticsReportResult> {
+  const metrics = await loadEventAnalyticsMetrics(db, userId, eventId, now);
+  if (!metrics) return { kind: "event_not_found" };
+
+  const [report] = await db
+    .insert(analyticsReports)
+    .values({
+      userId,
+      eventId,
+      generatedAt: now,
+      metrics: metrics as AnalyticsReportMetrics,
+      summary: content.summary,
+      insights: content.insights,
+      recommendations: content.recommendations,
+    })
+    .onConflictDoUpdate({
+      target: analyticsReports.eventId,
+      set: {
+        userId,
+        generatedAt: now,
+        metrics: metrics as AnalyticsReportMetrics,
+        summary: content.summary,
+        insights: content.insights,
+        recommendations: content.recommendations,
+      },
+    })
+    .returning();
+
+  return { kind: "saved", report };
+}
+
+export async function loadEventAnalyticsReport(
+  db: Db,
+  userId: string,
+  eventId: string,
+) {
+  const [event] = await db
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.id, eventId), eq(events.userId, userId)))
+    .limit(1);
+
+  if (!event) return null;
+
+  const [report] = await db
+    .select()
+    .from(analyticsReports)
+    .where(
+      and(
+        eq(analyticsReports.eventId, eventId),
+        eq(analyticsReports.userId, userId),
+      ),
+    )
+    .limit(1);
+
+  return report ?? undefined;
 }

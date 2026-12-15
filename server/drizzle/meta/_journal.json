@@ -71,6 +71,13 @@
       "when": 1797097391562,
       "tag": "0009_add_session_user_agent",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797344722112,
+      "tag": "0010_bouncy_elektra",
+      "breakpoints": true
     }
   ]
 }

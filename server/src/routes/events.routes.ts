@@ -24,6 +24,11 @@ export function createEventsRouter(db: Db, options: AuthOptions) {
     eventsController.getEventAnalyticsMetrics,
   );
   router.post(
+    "/:eventId/analytics/generate",
+    requireAuth,
+    eventsController.generateEventAnalyticsReport,
+  );
+  router.post(
     "/:eventId/analytics/report",
     requireAuth,
     eventsController.saveEventAnalytics,

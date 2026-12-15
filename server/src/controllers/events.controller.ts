@@ -28,6 +28,7 @@ import {
 import { validateEditAttendee } from "../validators/editAttendee.validator.js";
 import { validateCreateEvent } from "../validators/createEvent.validator.js";
 import { validateUpdateEvent } from "../validators/createEvent.validator.js";
+import { generateEventAnalytics } from "../services/eventAiAnalytics.service.js";
 
 function isUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
@@ -55,6 +56,46 @@ function formatRevenue(ticketPrice: string, attendeeCount: number) {
 }
 
 export function createEventsController(db: Db) {
+  async function generateEventAnalyticsReport(req: Request, res: Response) {
+    const { eventId } = req.params;
+    if (typeof eventId !== "string" || !isUuid(eventId)) {
+      res.status(400).json({ error: "Event ID must be a valid UUID" });
+      return;
+    }
+
+    try {
+      const result = await generateEventAnalytics(
+        db,
+        getHost(res).id,
+        eventId,
+      );
+
+      if (result.kind === "event_not_found") {
+        res.status(404).json({ error: "Event not found" });
+        return;
+      }
+      if (result.kind === "provider_not_configured") {
+        res.status(503).json({ error: "AI analytics is not configured" });
+        return;
+      }
+      if (result.kind === "provider_error") {
+        res.status(result.status === 504 ? 504 : 502).json({
+          error: "Could not connect to the AI analytics provider",
+        });
+        return;
+      }
+      if (result.kind === "invalid_provider_response") {
+        res.status(502).json({ error: "AI provider returned invalid analytics" });
+        return;
+      }
+
+      res.status(200).json({ report: result.report });
+    } catch (error) {
+      console.error("generate event analytics report failed", error);
+      res.status(500).json({ error: "Could not generate event analytics report" });
+    }
+  }
+
   async function saveEventAnalytics(req: Request, res: Response) {
     try {
       const { eventId } = req.params;
@@ -555,6 +596,7 @@ export function createEventsController(db: Db) {
   }
 
   return {
+    generateEventAnalyticsReport,
     saveEventAnalytics,
     getEventAnalytics,
     getEventAnalyticsMetrics,

@@ -79,6 +79,11 @@ export function createEventsController(db: Db) {
         return;
       }
       if (result.kind === "provider_error") {
+        console.error("event analytics provider request failed", {
+          provider: process.env.AI_PROVIDER ?? "openai",
+          status: result.status ?? null,
+          detail: result.detail ?? null,
+        });
         const status =
           result.status === 504
             ? 504

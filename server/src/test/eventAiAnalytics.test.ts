@@ -101,6 +101,34 @@ function providerFetch(content: unknown, status = 200): AiProviderFetch {
     }) as Awaited<ReturnType<AiProviderFetch>>;
 }
 
+function geminiFetch(content: unknown, status = 200): AiProviderFetch {
+  return async () =>
+    ({
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () =>
+        status >= 200 && status < 300
+          ? {
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text:
+                          typeof content === "string"
+                            ? content
+                            : JSON.stringify(content),
+                      },
+                    ],
+                  },
+                },
+              ],
+            }
+          : {},
+      text: async () => "",
+    }) as Awaited<ReturnType<AiProviderFetch>>;
+}
+
 describe("generateEventAnalytics", () => {
   it("generates and saves a valid structured provider response", async () => {
     const { userId } = await signIn();
@@ -135,6 +163,11 @@ describe("generateEventAnalytics", () => {
     expect(providerBody).not.toContain("Private Person");
     expect(providerBody).not.toContain("private@example.com");
     expect(providerBody).not.toContain("REG-PRIVATE");
+    expect(providerBody).not.toContain("noShowRateFinalized");
+    expect(providerBody).not.toContain("averageCheckInTime");
+    expect(providerBody).not.toContain("startAt");
+    expect(providerBody).not.toContain("endAt");
+    expect(providerBody).not.toContain("2026-12-10T");
   });
 
   it("rejects malformed provider JSON", async () => {
@@ -154,7 +187,64 @@ describe("generateEventAnalytics", () => {
     expect(result.kind).toBe("invalid_provider_response");
   });
 
-  it("rejects unsupported factual numbers and direct identifiers", async () => {
+  it("uses Gemini structured output and validates its response", async () => {
+    const { userId } = await signIn();
+    const event = await addEvent(userId);
+    await addAttendees(event.id);
+    process.env.AI_PROVIDER = "gemini";
+    process.env.AI_MODEL = "gemini-test-model";
+
+    let requestUrl = "";
+    let requestHeaders: Record<string, string> = {};
+    let requestBody = "";
+    const fetchImpl: AiProviderFetch = async (input, init) => {
+      requestUrl = input;
+      requestHeaders = init?.headers ?? {};
+      requestBody = init?.body ?? "";
+      return geminiFetch({
+        summary: "One of two registered attendees checked in.",
+        insights: ["Referral was recorded for 1 attendee."],
+        recommendations: ["Review the referral registration channel."],
+      })("", { method: "POST" });
+    };
+
+    const result = await generateEventAnalytics(
+      testDb.db,
+      userId,
+      event.id,
+      fetchImpl,
+    );
+
+    expect(result.kind).toBe("generated");
+    expect(requestUrl).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-test-model:generateContent",
+    );
+    expect(requestHeaders).toEqual({
+      "x-goog-api-key": "test-key",
+      "Content-Type": "application/json",
+    });
+    expect(requestBody).toContain('"responseMimeType":"application/json"');
+    expect(requestBody).not.toContain("Private Person");
+    expect(requestBody).not.toContain("private@example.com");
+    expect(requestBody).not.toContain("REG-PRIVATE");
+  });
+
+  it("rejects malformed Gemini structured output", async () => {
+    const { userId } = await signIn();
+    const event = await addEvent(userId);
+    process.env.AI_PROVIDER = "gemini";
+
+    const result = await generateEventAnalytics(
+      testDb.db,
+      userId,
+      event.id,
+      geminiFetch("not valid JSON"),
+    );
+
+    expect(result.kind).toBe("invalid_provider_response");
+  });
+
+  it("rejects unsupported numbers, internal flags, and direct identifiers", async () => {
     const { userId } = await signIn();
     const event = await addEvent(userId);
     await addAttendees(event.id);
@@ -182,6 +272,30 @@ describe("generateEventAnalytics", () => {
       }),
     );
     expect(directIdentifier.kind).toBe("invalid_provider_response");
+
+    const internalFlag = await generateEventAnalytics(
+      testDb.db,
+      userId,
+      event.id,
+      providerFetch({
+        summary: "The no-show rate was finalized as false.",
+        insights: ["Referral was recorded for 1 attendee."],
+        recommendations: ["Review the referral registrations."],
+      }),
+    );
+    expect(internalFlag.kind).toBe("invalid_provider_response");
+
+    const rawTimestamp = await generateEventAnalytics(
+      testDb.db,
+      userId,
+      event.id,
+      providerFetch({
+        summary: "The event started at 2026-12-10T18:00:00.000Z.",
+        insights: ["Referral was recorded for 1 attendee."],
+        recommendations: ["Review the referral registrations."],
+      }),
+    );
+    expect(rawTimestamp.kind).toBe("invalid_provider_response");
   });
 
   it("rejects unsupported promotional sources", async () => {
@@ -290,14 +404,9 @@ describe("generateEventAnalytics", () => {
     const event = await addEvent(userId);
 
     const originalFetch = globalThis.fetch;
+    const providerErrorLog = jest.spyOn(console, "error").mockImplementation(() => {});
     try {
-      globalThis.fetch = (async () =>
-        ({
-          ok: false,
-          status: 503,
-          json: async () => ({}),
-          text: async () => "",
-        })) as typeof fetch;
+      globalThis.fetch = async () => new Response(null, { status: 503 });
 
       const outage = await browser.post(
         `/api/events/${event.id}/analytics/generate`,
@@ -306,6 +415,33 @@ describe("generateEventAnalytics", () => {
       expect(outage.body).toEqual({
         error: "Could not connect to the AI analytics provider",
       });
+      expect(providerErrorLog).toHaveBeenCalledWith(
+        "event analytics provider request failed",
+        { provider: "openai", status: 503, detail: null },
+      );
+
+      globalThis.fetch = async () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              status: "NOT_FOUND",
+              message: "Model test-model not found; test-key was rejected",
+            },
+          }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        );
+      const missingModel = await browser.post(
+        `/api/events/${event.id}/analytics/generate`,
+      );
+      expect(missingModel.status).toBe(502);
+      expect(providerErrorLog).toHaveBeenLastCalledWith(
+        "event analytics provider request failed",
+        {
+          provider: "openai",
+          status: 404,
+          detail: "NOT_FOUND: Model test-model not found; [redacted] was rejected",
+        },
+      );
 
       delete process.env.AI_API_KEY;
       const missing = await browser.post(

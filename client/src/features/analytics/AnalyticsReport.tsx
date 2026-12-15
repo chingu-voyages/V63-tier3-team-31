@@ -107,7 +107,7 @@ export default function AnalyticsReport({ report }: AnalyticsReportProps) {
             detail={
               metrics.noShowRateFinalized
                 ? "Calculated after the event ended"
-                : "Available after the event ends"
+                : "Not finalized until the event ends, unless cancelled"
             }
           />
           <MetricCard
@@ -144,7 +144,8 @@ export default function AnalyticsReport({ report }: AnalyticsReportProps) {
                     {source.source}
                   </dt>
                   <dd className="text-right text-sm font-semibold text-foreground">
-                    {source.attendeeCount}
+                    {source.attendeeCount}{" "}
+                    {source.attendeeCount === 1 ? "attendee" : "attendees"}
                     {source.percentage !== null
                       ? ` (${source.percentage}%)`
                       : ""}

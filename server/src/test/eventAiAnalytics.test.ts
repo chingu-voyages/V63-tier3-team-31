@@ -230,6 +230,40 @@ describe("generateEventAnalytics", () => {
     expect(missingConfig).toEqual({ kind: "provider_not_configured" });
   });
 
+  it("returns a bad-gateway result for a network failure", async () => {
+    const { userId } = await signIn();
+    const event = await addEvent(userId);
+    await addAttendees(event.id);
+
+    const networkFailure: AiProviderFetch = async () => {
+      throw new Error("Network unavailable");
+    };
+
+    await expect(
+      generateEventAnalytics(testDb.db, userId, event.id, networkFailure),
+    ).resolves.toEqual({ kind: "provider_error", status: 502 });
+  });
+
+  it("returns a gateway-timeout result when the provider exceeds the configured timeout", async () => {
+    const { userId } = await signIn();
+    const event = await addEvent(userId);
+    await addAttendees(event.id);
+    process.env.AI_REQUEST_TIMEOUT_MS = "5";
+
+    const slowProvider: AiProviderFetch = async (_input, init) =>
+      new Promise((_, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          const error = new Error("Timed out");
+          error.name = "AbortError";
+          reject(error);
+        });
+      }) as Promise<Awaited<ReturnType<AiProviderFetch>>>;
+
+    await expect(
+      generateEventAnalytics(testDb.db, userId, event.id, slowProvider),
+    ).resolves.toEqual({ kind: "provider_error", status: 504 });
+  });
+
   it("does not reveal analytics for another host", async () => {
     const { browser } = await signIn();
     const [otherUser] = await testDb.db.insert(users).values({}).returning();
@@ -249,5 +283,40 @@ describe("generateEventAnalytics", () => {
       `/api/events/${event.id}/analytics/generate`,
     );
     expect(response.status).toBe(401);
+  });
+
+  it("returns clear API status codes for provider outage and missing configuration", async () => {
+    const { browser, userId } = await signIn();
+    const event = await addEvent(userId);
+
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () =>
+        ({
+          ok: false,
+          status: 503,
+          json: async () => ({}),
+          text: async () => "",
+        })) as typeof fetch;
+
+      const outage = await browser.post(
+        `/api/events/${event.id}/analytics/generate`,
+      );
+      expect(outage.status).toBe(503);
+      expect(outage.body).toEqual({
+        error: "Could not connect to the AI analytics provider",
+      });
+
+      delete process.env.AI_API_KEY;
+      const missing = await browser.post(
+        `/api/events/${event.id}/analytics/generate`,
+      );
+      expect(missing.status).toBe(503);
+      expect(missing.body).toEqual({
+        error: "AI analytics is not configured",
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

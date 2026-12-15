@@ -269,7 +269,7 @@ export async function generateEventAnalytics(
     if (error instanceof Error && error.name === "AbortError") {
       return { kind: "provider_error", status: 504 };
     }
-    return { kind: "provider_error" };
+    return { kind: "provider_error", status: 502 };
   } finally {
     clearTimeout(timeout);
   }

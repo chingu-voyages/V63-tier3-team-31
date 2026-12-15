@@ -79,7 +79,15 @@ export function createEventsController(db: Db) {
         return;
       }
       if (result.kind === "provider_error") {
-        res.status(result.status === 504 ? 504 : 502).json({
+        const status =
+          result.status === 504
+            ? 504
+            : result.status === 503
+              ? 503
+              : result.status === 429
+                ? 429
+                : 502;
+        res.status(status).json({
           error: "Could not connect to the AI analytics provider",
         });
         return;

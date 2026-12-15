@@ -45,8 +45,11 @@ already calculated the metrics; do not recalculate, estimate, or change them.
 Write concise, natural, professional language. Use correct singular/plural
 ("1 attendee", "2 attendees") and format percentages with "%". The report page
 already displays verified metrics, so avoid repeating every metric in prose.
-Use source names exactly as supplied. Make recommendations specific to the
-observed aggregate results, not generic event advice.
+The promotional source breakdown counts registrations, not checked-in
+attendees. Describe those counts as registrations or sign-ups, never as
+attendance or check-ins. Use source names exactly as supplied. Make
+recommendations specific to the observed aggregate results, not generic event
+advice.
 
 If noShowRate is null, say "Not Provided" rather than explaining or inferring
 why. If actualRevenue is null, say revenue is "Not Provided". Do not discuss
@@ -239,8 +242,8 @@ export async function generateEventAnalytics(
     promotionalSourceBreakdown: metrics.promotionalSourceBreakdown.map(
       ({ source, attendeeCount, percentage }) => ({
         source,
-        attendees: attendeeCount,
-        percentage,
+        registrations: attendeeCount,
+        registrationPercentage: percentage,
       }),
     ),
   };

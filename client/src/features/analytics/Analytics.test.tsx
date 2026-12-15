@@ -91,7 +91,7 @@ describe("Analytics report page", () => {
     expect(screen.getByText("33.33%")).toBeInTheDocument();
     expect(screen.getByText("4 / 10")).toBeInTheDocument();
     expect(screen.getByText("Referral")).toBeInTheDocument();
-    expect(screen.getAllByText("3 attendees (50%)")).toHaveLength(2);
+    expect(screen.getAllByText(/3 registrations \(50%\)/)).toHaveLength(2);
     expect(screen.getAllByText("Not Provided").length).toBeGreaterThanOrEqual(5);
     expect(
       screen.getByText("Promote referral registration for the next event."),

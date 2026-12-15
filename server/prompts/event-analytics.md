@@ -16,8 +16,11 @@ already calculated the metrics; do not recalculate, estimate, or change them.
 Write concise, natural, professional language. Use correct singular/plural
 ("1 attendee", "2 attendees") and format percentages with "%". The report page
 already displays verified metrics, so avoid repeating every metric in prose.
-Use source names exactly as supplied. Make recommendations specific to the
-observed aggregate results, not generic event advice.
+The promotional source breakdown counts registrations, not checked-in
+attendees. Describe those counts as registrations or sign-ups, never as
+attendance or check-ins. Use source names exactly as supplied. Make
+recommendations specific to the observed aggregate results, not generic event
+advice.
 
 If noShowRate is null, say "Not Provided" rather than explaining or inferring
 why. If actualRevenue is null, say revenue is "Not Provided". Do not discuss
@@ -56,11 +59,11 @@ Production values are calculated from the database.
     "actualRevenue": null
   },
   "promotionalSourceBreakdown": [
-    { "source": "Website", "attendees": 35, "percentage": 43.75 },
-    { "source": "Referral", "attendees": 20, "percentage": 25 },
-    { "source": "Email", "attendees": 10, "percentage": 12.5 },
-    { "source": "Social Media", "attendees": 5, "percentage": 6.25 },
-    { "source": "Not Provided", "attendees": 10, "percentage": 12.5 }
+    { "source": "Website", "registrations": 35, "registrationPercentage": 43.75 },
+    { "source": "Referral", "registrations": 20, "registrationPercentage": 25 },
+    { "source": "Email", "registrations": 10, "registrationPercentage": 12.5 },
+    { "source": "Social Media", "registrations": 5, "registrationPercentage": 6.25 },
+    { "source": "Not Provided", "registrations": 10, "registrationPercentage": 12.5 }
   ]
 }
 ```

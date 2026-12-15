@@ -144,8 +144,11 @@ export default function AnalyticsReport({ report }: AnalyticsReportProps) {
                     {source.source}
                   </dt>
                   <dd className="text-right text-sm font-semibold text-foreground">
+                    <span aria-hidden="true">— </span>
                     {source.attendeeCount}{" "}
-                    {source.attendeeCount === 1 ? "attendee" : "attendees"}
+                    {source.attendeeCount === 1
+                      ? "registration"
+                      : "registrations"}
                     {source.percentage !== null
                       ? ` (${source.percentage}%)`
                       : ""}

@@ -168,6 +168,21 @@ describe("generateEventAnalytics", () => {
     expect(providerBody).not.toContain("startAt");
     expect(providerBody).not.toContain("endAt");
     expect(providerBody).not.toContain("2026-12-10T");
+    const suppliedPayload = JSON.parse(
+      JSON.parse(providerBody).messages[1].content,
+    );
+    expect(suppliedPayload.promotionalSourceBreakdown).toEqual([
+      {
+        source: "Referral",
+        registrations: 1,
+        registrationPercentage: 50,
+      },
+      {
+        source: "Not Provided",
+        registrations: 1,
+        registrationPercentage: 50,
+      },
+    ]);
   });
 
   it("rejects malformed provider JSON", async () => {

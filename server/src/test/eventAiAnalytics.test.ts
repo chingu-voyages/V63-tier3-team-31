@@ -202,6 +202,46 @@ describe("generateEventAnalytics", () => {
     expect(result.kind).toBe("invalid_provider_response");
   });
 
+  it("sends OpenAI-format requests to OpenRouter", async () => {
+    const { userId } = await signIn();
+    const event = await addEvent(userId);
+    await addAttendees(event.id);
+    process.env.AI_PROVIDER = "openrouter";
+    process.env.AI_MODEL = "deepseek/deepseek-chat";
+
+    let requestUrl = "";
+    let requestHeaders: Record<string, string> = {};
+    let requestBody = "";
+    const fetchImpl: AiProviderFetch = async (input, init) => {
+      requestUrl = input;
+      requestHeaders = init?.headers ?? {};
+      requestBody = init?.body ?? "";
+      return providerFetch({
+        summary: "One of two registered attendees checked in.",
+        insights: ["Referral was recorded for 1 attendee."],
+        recommendations: ["Review the referral registration channel."],
+      })("", { method: "POST" });
+    };
+
+    const result = await generateEventAnalytics(
+      testDb.db,
+      userId,
+      event.id,
+      fetchImpl,
+    );
+
+    expect(result.kind).toBe("generated");
+    expect(requestUrl).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(requestHeaders).toEqual({
+      Authorization: "Bearer test-key",
+      "Content-Type": "application/json",
+    });
+    const body = JSON.parse(requestBody);
+    expect(body.model).toBe("deepseek/deepseek-chat");
+    expect(body.provider).toEqual({ require_parameters: true });
+    expect(body.response_format.type).toBe("json_schema");
+  });
+
   it("uses Gemini structured output and validates its response", async () => {
     const { userId } = await signIn();
     const event = await addEvent(userId);

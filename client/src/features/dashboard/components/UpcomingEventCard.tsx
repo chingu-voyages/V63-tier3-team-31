@@ -27,7 +27,12 @@ export default function UpcomingEventCard({ event }: UpcomingEventCardProps) {
         </div>
 
         <div className="space-y-2 p-4">
-          <h3 className="text-[20px] font-bold">{event.title}</h3>
+          <h3
+            className="truncate text-[20px] font-bold"
+            title={event.title}
+          >
+            {event.title}
+          </h3>
           <p className="body-regular text-muted-foreground">
             {event.dateTimeLabel}
           </p>

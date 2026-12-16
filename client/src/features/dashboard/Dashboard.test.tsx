@@ -291,6 +291,36 @@ describe("Dashboard", () => {
         expect(screen.getByText(activity.text)).toBeInTheDocument();
       }
     });
+
+    it("truncates long dashboard event titles and exposes the full title", () => {
+      const happeningTitle =
+        "An exceptionally long ongoing event name that should be truncated";
+      const upcomingTitle =
+        "An exceptionally long upcoming event name that should be truncated";
+
+      setupDashboard(
+        successConfig({
+          happeningNow: successQuery({
+            ...happeningEvent,
+            title: happeningTitle,
+          }),
+          upcoming: successQuery([
+            {
+              ...upcomingEvents[0],
+              title: upcomingTitle,
+            },
+          ]),
+        }),
+      );
+
+      const happeningHeading = screen.getByText(happeningTitle);
+      const upcomingHeading = screen.getByText(upcomingTitle);
+
+      expect(happeningHeading).toHaveClass("truncate");
+      expect(happeningHeading).toHaveAttribute("title", happeningTitle);
+      expect(upcomingHeading).toHaveClass("truncate");
+      expect(upcomingHeading).toHaveAttribute("title", upcomingTitle);
+    });
   });
 
   describe("no events", () => {

@@ -91,9 +91,9 @@ describe("DELETE /api/events/:id", () => {
     const { browser, eventId } = await hostWithEvent();
 
     await browser.delete(`/api/events/${eventId}`);
-    const dashboard = await browser.get("/api/dashboard");
+    const eventList = await browser.get("/api/events?status=upcoming");
 
-    expect(dashboard.body.upcomingEventsList).toEqual([]);
+    expect(eventList.body.events).toEqual([]);
   });
 
   it("returns 404 for another Host's Event and leaves it in place", async () => {

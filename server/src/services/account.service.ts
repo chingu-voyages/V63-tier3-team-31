@@ -7,6 +7,7 @@ import { sessions } from "../db/schema/sessions.js";
 import { users } from "../db/schema/users.js";
 import type { SignUpInput } from "../validators/auth.validator.js";
 import { hashPassword } from "./password.service.js";
+import { revokeOtherSessions } from "./session.service.js";
 
 type UserRow = typeof users.$inferSelect;
 
@@ -19,6 +20,42 @@ export class EmailTakenError extends Error {
 }
 
 const UNIQUE_VIOLATION = "23505";
+
+export async function updateHostProfile(db: Db, userId: string, name: string) {
+  const [host] = await db
+    .update(users)
+    .set({ name })
+    .where(eq(users.id, userId))
+    .returning();
+
+  return host;
+}
+
+export async function updateHostAvatar(
+  db: Db,
+  userId: string,
+  avatarUrl: string | null,
+) {
+  const [host] = await db
+    .update(users)
+    .set({ avatarUrl })
+    .where(eq(users.id, userId))
+    .returning();
+
+  return host;
+}
+
+export async function updatePasswordAndRevokeOtherSessions(
+  db: Db,
+  userId: string,
+  passwordHash: string,
+  currentToken: string,
+) {
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ passwordHash }).where(eq(users.id, userId));
+    await revokeOtherSessions(tx, userId, currentToken);
+  });
+}
 
 /** node-postgres and PGlite put the SQLSTATE on the error; Drizzle wraps it in `cause`. */
 function isUniqueViolation(error: unknown): boolean {

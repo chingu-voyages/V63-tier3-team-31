@@ -1,7 +1,5 @@
 import type { Request, Response } from "express";
-import { eq } from "drizzle-orm";
 import type { Db } from "../db/types.js";
-import { users } from "../db/schema/users.js";
 import { getHost, type AuthenticatedHost } from "../middlewares/requireAuth.js";
 import {
   validateAccountDeletion,
@@ -11,9 +9,20 @@ import {
   validateProfile,
   type FieldErrors,
 } from "../validators/account.validator.js";
-import { EmailTakenError, changeEmail, deleteRegisteredHost } from "../services/account.service.js";
+import {
+  EmailTakenError,
+  changeEmail,
+  deleteRegisteredHost,
+  updateHostAvatar,
+  updateHostProfile,
+  updatePasswordAndRevokeOtherSessions,
+} from "../services/account.service.js";
 import { hashPassword, verifyPassword } from "../services/password.service.js";
-import { listActiveSessions, revokeHostSession, revokeOtherSessions } from "../services/session.service.js";
+import {
+  listActiveSessions,
+  revokeHostSession,
+  revokeOtherSessions,
+} from "../services/session.service.js";
 import { describeUserAgent } from "../helper/userAgent.js";
 import { createSessionCookie, type AuthOptions } from "../helper/sessionCookie.js";
 import { toUserResponse } from "./auth.controller.js";
@@ -57,11 +66,11 @@ export function createAccountController(db: Db, options: AuthOptions) {
     }
 
     try {
-      const [host] = await db
-        .update(users)
-        .set({ name: result.value.name })
-        .where(eq(users.id, getHost(res).id))
-        .returning();
+      const host = await updateHostProfile(
+        db,
+        getHost(res).id,
+        result.value.name,
+      );
       res.status(200).json({ user: toUserResponse(host) });
     } catch (error) {
       console.error("update profile failed", error);
@@ -87,11 +96,7 @@ export function createAccountController(db: Db, options: AuthOptions) {
 
   async function saveAvatar(res: Response, avatarUrl: string | null) {
     try {
-      const [host] = await db
-        .update(users)
-        .set({ avatarUrl })
-        .where(eq(users.id, getHost(res).id))
-        .returning();
+      const host = await updateHostAvatar(db, getHost(res).id, avatarUrl);
       res.status(200).json({ user: toUserResponse(host) });
     } catch (error) {
       console.error("update avatar failed", error);
@@ -139,10 +144,12 @@ export function createAccountController(db: Db, options: AuthOptions) {
       if (!(await checkCurrentPassword(res, host, result.value.currentPassword))) return;
 
       const passwordHash = await hashPassword(result.value.newPassword);
-      await db.transaction(async (tx) => {
-        await tx.update(users).set({ passwordHash }).where(eq(users.id, host.id));
-        await revokeOtherSessions(tx, host.id, cookie.read(req)!);
-      });
+      await updatePasswordAndRevokeOtherSessions(
+        db,
+        host.id,
+        passwordHash,
+        cookie.read(req)!,
+      );
       res.status(204).end();
     } catch (error) {
       console.error("update password failed", error);

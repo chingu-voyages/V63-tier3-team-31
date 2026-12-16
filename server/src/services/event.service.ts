@@ -1,12 +1,106 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, eq, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  eq,
+  getTableColumns,
+  ilike,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { Db } from "../db/types.js";
 import { activityLogs } from "../db/schema/activityLogs.js";
 import { attendees } from "../db/schema/attendees.js";
 import { events } from "../db/schema/events.js";
+import { eventStatusAt } from "../helper/eventStatus.js";
 import type { NewAttendeeInput } from "../validators/createAttendee.validator.js";
 import type { EditAttendeeInput } from "../validators/editAttendee.validator.js";
 import type { NewEventInput } from "../validators/createEvent.validator.js";
+
+export async function getEventSummary(db: Db, userId: string, now: Date) {
+  const status = eventStatusAt(now);
+
+  const [summary] = await db
+    .select({
+      totalEvents: count(),
+      ongoingEvents:
+        sql<number>`count(*) filter (where ${status} = 'ongoing')`.mapWith(
+          Number,
+        ),
+      upcomingEvents:
+        sql<number>`count(*) filter (where ${status} = 'upcoming')`.mapWith(
+          Number,
+        ),
+      completedEvents:
+        sql<number>`count(*) filter (where ${status} = 'completed')`.mapWith(
+          Number,
+        ),
+    })
+    .from(events)
+    .where(eq(events.userId, userId));
+
+  return summary;
+}
+
+export interface EventListOptions {
+  page: number;
+  limit: number;
+  status?: "ongoing" | "upcoming";
+  search?: string;
+}
+
+export async function getEventsForUser(
+  db: Db,
+  userId: string,
+  options: EventListOptions,
+  now = new Date(),
+) {
+  const status = eventStatusAt(now);
+  const statusPriority = sql<number>`case
+    when ${status} = 'ongoing' then 1
+    when ${status} = 'upcoming' then 2
+    when ${status} = 'completed' then 3
+    else 4
+  end`;
+  const where = and(
+    eq(events.userId, userId),
+    options.status ? eq(status, options.status) : undefined,
+    options.search
+      ? or(
+          ilike(events.name, `%${options.search}%`),
+          ilike(events.venue, `%${options.search}%`),
+        )
+      : undefined,
+  );
+  const offset = (options.page - 1) * options.limit;
+
+  const [countResult] = await db
+    .select({ totalItems: count() })
+    .from(events)
+    .where(where);
+
+  const eventList = await db
+    .select({
+      ...getTableColumns(events),
+      status,
+    })
+    .from(events)
+    .where(where)
+    .orderBy(asc(statusPriority), asc(events.startAt), asc(events.id))
+    .limit(options.limit)
+    .offset(offset);
+
+  return {
+    events: eventList,
+    pagination: {
+      page: options.page,
+      limit: options.limit,
+      totalItems: countResult.totalItems,
+      totalPages: Math.ceil(countResult.totalItems / options.limit),
+    },
+  };
+}
 
 export async function loadEventDetails(db: Db, userId: string, eventId: string) {
   const [event] = await db

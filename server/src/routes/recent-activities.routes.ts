@@ -1,13 +1,13 @@
 import { Router } from "express";
 import type { Db } from "../db/types.js";
 import type { AuthOptions } from "../helper/sessionCookie.js";
-import { createDashboardController } from "../controllers/dashboard.controller.js";
+import { createRecentActivitiesController } from "../controllers/recent-activities.controllers.js";
 
 export function createRecentActivitiesRouter(db: Db, options: AuthOptions) {
   const router = Router();
-  const dashboard = createDashboardController(db, options);
+  const recentActivities = createRecentActivitiesController(db, options);
 
-  router.get("/", dashboard.getRecentActivities);
+  router.get("/", recentActivities.getRecentActivities);
 
   return router;
 }

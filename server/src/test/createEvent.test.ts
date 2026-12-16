@@ -90,9 +90,9 @@ describe("POST /api/events", () => {
     const { browser } = await signedInBrowser();
     const created = await browser.post("/api/events").send(validEvent);
 
-    const dashboard = await browser.get("/api/dashboard");
+    const eventList = await browser.get("/api/events?status=upcoming");
 
-    expect(dashboard.body.upcomingEventsList.map((e: { id: string }) => e.id)).toEqual([
+    expect(eventList.body.events.map((event: { id: string }) => event.id)).toEqual([
       created.body.event.id,
     ]);
   });

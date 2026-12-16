@@ -100,6 +100,8 @@ export function mapActivityType(actionType: ActivityActionType): ActivityItem["t
       return "status_changed";
     case "event_created":
       return "event_created";
+    case "event_removed":
+      return "event_removed";
     default:
       return "status_changed";
   }

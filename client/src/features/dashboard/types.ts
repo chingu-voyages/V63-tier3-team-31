@@ -22,7 +22,8 @@ export interface ActivityItem {
     | "checked_in"
     | "attendee_added"
     | "status_changed"
-    | "event_created";
+    | "event_created"
+    | "event_removed";
   text: string;
   timeLabel: string;
 }
@@ -39,7 +40,8 @@ export type ActivityActionType =
   | "event_status_changed"
   | "attendee_added"
   | "attendee_checked_in"
-  | "check_in_reversed";
+  | "check_in_reversed"
+  | "event_removed";
 
 export interface EventSummaryResponse {
   totalEvents: number;

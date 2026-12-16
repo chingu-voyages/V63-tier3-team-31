@@ -5,6 +5,19 @@ import { attendees } from "../db/schema/attendees.js";
 import { events } from "../db/schema/events.js";
 import { sessions } from "../db/schema/sessions.js";
 import { users } from "../db/schema/users.js";
+import { createSession } from "./session.service.js";
+
+export async function createGuestWithSession(db: Db, userAgent?: string) {
+  return db.transaction(async (tx) => {
+    const [guest] = await tx
+      .insert(users)
+      .values({ accountType: "guest" })
+      .returning();
+    const { token } = await createSession(tx, guest.id, userAgent);
+
+    return { guest, token };
+  });
+}
 
 /**
  * Permanently deletes a Guest and everything they own: activity logs, Attendees, Events,

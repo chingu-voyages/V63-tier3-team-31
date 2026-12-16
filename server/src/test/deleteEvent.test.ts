@@ -71,17 +71,29 @@ describe("DELETE /api/events/:id", () => {
     await browser.delete(`/api/events/${eventId}`);
 
     const logs = await testDb.db.select().from(activityLogs);
-    expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({ actionType: "event_created", eventId: null });
+    expect(logs).toHaveLength(2);
+    expect(logs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          actionType: "event_created",
+          eventId: null,
+        }),
+        expect.objectContaining({
+          actionType: "event_removed",
+          eventId: null,
+          message: 'Deleted event "Launch party"',
+        }),
+      ]),
+    );
   });
 
   it("disappears from the dashboard", async () => {
     const { browser, eventId } = await hostWithEvent();
 
     await browser.delete(`/api/events/${eventId}`);
-    const dashboard = await browser.get("/api/dashboard");
+    const eventList = await browser.get("/api/events?status=upcoming");
 
-    expect(dashboard.body.upcomingEventsList).toEqual([]);
+    expect(eventList.body.events).toEqual([]);
   });
 
   it("returns 404 for another Host's Event and leaves it in place", async () => {

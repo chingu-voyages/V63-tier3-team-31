@@ -33,6 +33,7 @@ export type GenerateAnalyticsResult =
     };
 
 const OPENAI_ENDPOINT = "https://api.openai.com/v1/chat/completions";
+const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const GEMINI_ENDPOINT =
   "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -225,7 +226,7 @@ export async function generateEventAnalytics(
   const provider = process.env.AI_PROVIDER ?? "openai";
   const apiKey = process.env.AI_API_KEY;
   const model = process.env.AI_MODEL;
-  if (!["openai", "gemini"].includes(provider) || !apiKey || !model) {
+  if (!["openai", "openrouter", "gemini"].includes(provider) || !apiKey || !model) {
     return { kind: "provider_not_configured" };
   }
 
@@ -253,9 +254,12 @@ export async function generateEventAnalytics(
 
   try {
     const isGemini = provider === "gemini";
+    const isOpenRouter = provider === "openrouter";
     const endpoint = isGemini
       ? `${GEMINI_ENDPOINT}/${encodeURIComponent(model)}:generateContent`
-      : OPENAI_ENDPOINT;
+      : isOpenRouter
+        ? OPENROUTER_ENDPOINT
+        : OPENAI_ENDPOINT;
     const requestBody = isGemini
       ? {
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
@@ -280,6 +284,8 @@ export async function generateEventAnalytics(
         }
       : {
           model,
+          // Only route to OpenRouter providers that honor response_format.
+          ...(isOpenRouter && { provider: { require_parameters: true } }),
           response_format: {
             type: "json_schema",
             json_schema: {

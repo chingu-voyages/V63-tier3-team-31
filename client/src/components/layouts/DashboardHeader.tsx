@@ -12,7 +12,7 @@ export default function DashboardHeader() {
   const logoutLabel = isGuest ? "Log out as Guest" : "Log out";
 
   return (
-    <header className="flex h-18 w-full shrink-0 items-center justify-between border-b border-border bg-white px-5 md:justify-end md:px-8">
+    <header className="sticky top-0 z-40 flex h-18 w-full shrink-0 items-center justify-between border-b border-border bg-white px-5 md:justify-end md:px-8">
       <div className="md:hidden">
         <Logo showText="responsive"/>
       </div>

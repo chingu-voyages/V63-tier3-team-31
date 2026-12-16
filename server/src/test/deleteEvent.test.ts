@@ -71,8 +71,20 @@ describe("DELETE /api/events/:id", () => {
     await browser.delete(`/api/events/${eventId}`);
 
     const logs = await testDb.db.select().from(activityLogs);
-    expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({ actionType: "event_created", eventId: null });
+    expect(logs).toHaveLength(2);
+    expect(logs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          actionType: "event_created",
+          eventId: null,
+        }),
+        expect.objectContaining({
+          actionType: "event_removed",
+          eventId: null,
+          message: 'Deleted event "Launch party"',
+        }),
+      ]),
+    );
   });
 
   it("disappears from the dashboard", async () => {

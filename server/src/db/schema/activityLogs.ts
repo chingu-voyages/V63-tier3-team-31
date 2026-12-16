@@ -20,6 +20,7 @@ export const activityTypeEnum = pgEnum("activity_type", [
     "attendee_check_in_undone",
     "attendee_edited",
     "check_in_reversed",
+    "event_removed",
 ]);
 
 export const activityLogs = pgTable(

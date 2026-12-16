@@ -456,13 +456,25 @@ export async function cancelEvent(
 }
 
 /**
- * Deletes one of a Host's Events. Its Attendees go with it (cascade); its activity log
- * entries stay, with their eventId cleared. Returns false when the Host has no such Event.
+ * Deletes one of a Host's Events and records its removal atomically. Its Attendees go with
+ * it (cascade), while existing activity log entries stay with their eventId cleared.
+ * Returns false when the Host has no such Event.
  */
 export async function deleteEvent(db: Db, userId: string, eventId: string) {
-  const deleted = await db
-    .delete(events)
-    .where(and(eq(events.id, eventId), eq(events.userId, userId)))
-    .returning({ id: events.id });
-  return deleted.length > 0;
+  return db.transaction(async (tx) => {
+    const [deletedEvent] = await tx
+      .delete(events)
+      .where(and(eq(events.id, eventId), eq(events.userId, userId)))
+      .returning({ name: events.name });
+
+    if (!deletedEvent) return false;
+
+    await tx.insert(activityLogs).values({
+      userId,
+      actionType: "event_removed",
+      message: `Deleted event "${deletedEvent.name}"`,
+    });
+
+    return true;
+  });
 }

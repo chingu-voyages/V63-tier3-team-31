@@ -130,6 +130,7 @@ describe("mapActivityType", () => {
     expect(mapActivityType("event_status_changed")).toBe("status_changed");
     expect(mapActivityType("check_in_reversed")).toBe("status_changed");
     expect(mapActivityType("event_created")).toBe("event_created");
+    expect(mapActivityType("event_removed")).toBe("event_removed");
   });
 
   it("does not crash on an unknown activity type", () => {

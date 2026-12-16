@@ -2,6 +2,7 @@ import {
   CalendarPlus2,
   Check,
   Play,
+  Trash2,
   UserPlus,
 } from "lucide-react";
 import type { ActivityItem } from "../types";
@@ -34,6 +35,12 @@ function getIcon(type: ActivityItem["type"]) {
       return (
         <div className="flex size-9 items-center justify-center rounded-full bg-primary/10">
           <CalendarPlus2 className="size-4 text-primary" />
+        </div>
+      );
+    case "event_removed":
+      return (
+        <div className="flex size-9 items-center justify-center rounded-full bg-red-100">
+          <Trash2 className="size-4 text-red-600" />
         </div>
       );
   }

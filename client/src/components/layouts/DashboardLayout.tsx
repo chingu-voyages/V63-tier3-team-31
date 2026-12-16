@@ -2,6 +2,7 @@ import { Outlet } from "react-router";
 import DashboardHeader from "./DashboardHeader";
 import Sidebar from "./navigation/SideBar";
 import BottomNavigation from "./navigation/BottomNavigation";
+import FooterBottom from "./footer/FooterBottom";
 
 export default function DashboardLayout() {
     return (
@@ -10,12 +11,13 @@ export default function DashboardLayout() {
                 <Sidebar />
             </div>
 
-            <div className="w-full md:w-auto md:ml-24 lg:ml-72.5">
+            <div className="flex min-h-screen w-full flex-col md:ml-24 md:w-auto lg:ml-72.5">
                 <DashboardHeader />
 
-                <main className="min-h-[calc(100dvh-72px)] pb-24 md:pb-0">
+                <main className="flex-1 pb-24 md:pb-0">
                     <Outlet />
                 </main>
+                <FooterBottom />
             </div>
 
             <BottomNavigation />

@@ -15,12 +15,17 @@ import DeleteEventDialog from "./components/DeleteEventDialog";
 import CreateEventModal from "../components/CreateEventModal";
 import { useCancelEvent } from "./hooks/useCancelEvent";
 import { useDeleteEvent } from "./hooks/useDeleteEvent";
-import { useEventDetails } from "./hooks/useEventDetailsQueries";
+import {
+  useEventAnalytics,
+  useEventDetails,
+} from "./hooks/useEventDetailsQueries";
+import EventAnalyticsActions from "./components/EventAnalyticsActions";
 
 export default function EventDetails() {
   const { id } = useParams();
   const { user, refreshUser } = useAuth();
   const query = useEventDetails(user?.id ?? null, id);
+  const analyticsQuery = useEventAnalytics(user?.id ?? null, id);
   const isUnauthorized =
     query.error instanceof ApiError && query.error.status === 401;
   const hasHandledUnauthorized = useRef(false);
@@ -174,6 +179,11 @@ export default function EventDetails() {
         onDelete={() => setIsDeleteDialogOpen(true)}
       />
       <EventMetrics event={event} />
+      <EventAnalyticsActions
+        userId={user?.id ?? null}
+        eventId={event.id}
+        reportResponse={analyticsQuery.data}
+      />
       <EventAttendeesSection
         key={`event-attendees-${event.id}`}
         userId={user?.id ?? null}

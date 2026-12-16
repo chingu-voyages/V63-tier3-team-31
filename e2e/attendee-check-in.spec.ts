@@ -21,18 +21,21 @@ test("checks in an attendee and keeps the saved state after reload", async ({
   await checkInButton.click();
 
   await expect(page.getByText("Attendee checked in")).toBeVisible();
-  const checkedInButton = page.getByRole("button", {
-    name: `${attendee.name} is checked in`,
-  });
-  await expect(checkedInButton).toBeDisabled();
+  await expect(
+    page.getByRole("button", {
+      name: `Undo check-in for ${attendee.name}`,
+    }),
+  ).toBeVisible();
   await expect(
     page.getByRole("row").filter({ hasText: attendee.email! }),
   ).toContainText("Checked in");
 
   await page.reload();
   await expect(
-    page.getByRole("button", { name: `${attendee.name} is checked in` }),
-  ).toBeDisabled();
+    page.getByRole("button", {
+      name: `Undo check-in for ${attendee.name}`,
+    }),
+  ).toBeVisible();
 
   const response = await page.request.get(
     new URL(`/api/events/${event.id}/attendees`, page.url()).toString(),

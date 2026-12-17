@@ -9,6 +9,7 @@ import Events from "./features/events/Events";
 import EventDetails from "./features/events/details/EventDetails";
 import ProtectedRoute from "./features/auth/components/ProtectedRout";
 import { Toaster } from "sonner";
+import Analytics from "./features/analytics/Analytics";
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="events" element={<Events />} />
             <Route path="events/:id" element={<EventDetails />} />
+            <Route path="analytics" element={<Analytics />} />
             <Route path="account" element={<Account />} />
             <Route path="settings/:section?" element={<Settings />} />
           </Route >

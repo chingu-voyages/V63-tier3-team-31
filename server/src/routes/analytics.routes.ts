@@ -9,9 +9,7 @@ export function createAnalyticsRouter(db: Db, options: AuthOptions) {
   const analytics = createAnalyticsController(db);
   const requireAuth = createRequireAuth(db, options);
 
-  router.get("/metrics", requireAuth, analytics.getEventAnalyticsMetrics);
   router.post("/generate", requireAuth, analytics.generateEventAnalyticsReport);
-  router.post("/report", requireAuth, analytics.saveEventAnalytics);
   router.get("/report", requireAuth, analytics.getEventAnalytics);
 
   return router;

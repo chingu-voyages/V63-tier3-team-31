@@ -56,6 +56,7 @@ export interface EventAnalyticsReportMetrics {
     startAt: string;
     endAt: string;
     currency: string;
+    ticketPrice?: string;
   };
   registeredAttendees: number;
   expectedAttendees: number;
@@ -64,7 +65,7 @@ export interface EventAnalyticsReportMetrics {
   noShowRate: number | null;
   noShowRateFinalized: boolean;
   averageCheckInTime: string | null;
-  actualRevenue?: number | string | null;
+  ticketRevenue?: string | null;
   demographics?: {
     ageRange?: string | null;
     location?: string | null;

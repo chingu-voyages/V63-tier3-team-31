@@ -1,4 +1,4 @@
-import { useSearchParams, Link } from "react-router";
+import { useSearchParams, Link, Navigate } from "react-router";
 import { useAuth } from "../auth/context/AuthContext";
 import { useEventAnalytics } from "../events/details/hooks/useEventDetailsQueries";
 import AnalyticsReport from "./AnalyticsReport";
@@ -7,7 +7,15 @@ export default function Analytics() {
   const [searchParams] = useSearchParams();
   const eventId = searchParams.get("eventId");
   const { user } = useAuth();
-  const reportQuery = useEventAnalytics(user?.id ?? null, eventId ?? undefined);
+  const isRegistered = user?.accountType === "registered";
+  const reportQuery = useEventAnalytics(
+    isRegistered ? user.id : null,
+    eventId ?? undefined,
+  );
+
+  if (!isRegistered) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   if (!eventId) {
     return (

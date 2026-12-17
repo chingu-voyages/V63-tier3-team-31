@@ -25,7 +25,10 @@ export default function EventDetails() {
   const { id } = useParams();
   const { user, refreshUser } = useAuth();
   const query = useEventDetails(user?.id ?? null, id);
-  const analyticsQuery = useEventAnalytics(user?.id ?? null, id);
+  const analyticsQuery = useEventAnalytics(
+    user?.accountType === "registered" ? user.id : null,
+    id,
+  );
   const isUnauthorized =
     query.error instanceof ApiError && query.error.status === 401;
   const hasHandledUnauthorized = useRef(false);
@@ -179,11 +182,13 @@ export default function EventDetails() {
         onDelete={() => setIsDeleteDialogOpen(true)}
       />
       <EventMetrics event={event} />
-      <EventAnalyticsActions
-        userId={user?.id ?? null}
-        eventId={event.id}
-        reportResponse={analyticsQuery.data}
-      />
+      {user?.accountType === "registered" && (
+        <EventAnalyticsActions
+          userId={user.id}
+          eventId={event.id}
+          reportResponse={analyticsQuery.data}
+        />
+      )}
       <EventAttendeesSection
         key={`event-attendees-${event.id}`}
         userId={user?.id ?? null}

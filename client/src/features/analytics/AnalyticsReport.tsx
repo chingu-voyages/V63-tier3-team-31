@@ -50,16 +50,17 @@ function MetricCard({
 
 export default function AnalyticsReport({ report }: AnalyticsReportProps) {
   const { metrics } = report;
+  const ticketRevenue =
+    metrics.ticketRevenue === null || metrics.ticketRevenue === undefined
+      ? null
+      : Number(metrics.ticketRevenue);
   const revenue =
-    metrics.actualRevenue === null ||
-    metrics.actualRevenue === undefined
+    ticketRevenue === null || !Number.isFinite(ticketRevenue)
       ? "Not Provided"
-      : typeof metrics.actualRevenue === "number"
-        ? new Intl.NumberFormat("en-US", {
-            style: "currency",
-            currency: metrics.event.currency,
-          }).format(metrics.actualRevenue)
-        : metrics.actualRevenue;
+      : new Intl.NumberFormat("en-US", {
+          style: "currency",
+          currency: metrics.event.currency,
+        }).format(ticketRevenue);
   const demographics = metrics.demographics;
 
   return (
@@ -170,7 +171,7 @@ export default function AnalyticsReport({ report }: AnalyticsReportProps) {
             <div className="flex items-start justify-between gap-4">
               <dt className="flex items-center gap-2 text-sm text-muted-foreground">
                 <DollarSign className="size-4" />
-                Total revenue
+                Estimated ticket revenue
               </dt>
               <dd className="text-right text-sm font-semibold">{revenue}</dd>
             </div>

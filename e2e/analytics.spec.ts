@@ -176,11 +176,43 @@ test("displays saved analytics responsively on mobile and desktop", async ({
 }) => {
   expect(authenticatedUser.accountType).toBe("guest");
   const event = await createEvent({ name: "Responsive Analytics" });
-  const response = await page.request.post(
-    `/api/events/${event.id}/analytics/report`,
-    { data: savedContent },
+  const report = {
+    id: "responsive-report",
+    userId: authenticatedUser.id,
+    eventId: event.id,
+    generatedAt: "2026-12-10T21:10:00.000Z",
+    metrics: {
+      event: {
+        id: event.id,
+        name: event.name,
+        startAt: event.startAt,
+        endAt: event.endAt,
+        currency: event.currency,
+      },
+      registeredAttendees: 1,
+      expectedAttendees: event.expectedAttendance,
+      checkedInAttendees: 1,
+      attendanceRate: 100,
+      noShowRate: 0,
+      noShowRateFinalized: true,
+      averageCheckInTime: null,
+      actualRevenue: null,
+      demographics: null,
+      promotionalSourceBreakdown: [
+        { source: "Referral", attendeeCount: 1, percentage: 100 },
+      ],
+    },
+    ...savedContent,
+  };
+  await page.route(
+    `**/api/events/${event.id}/analytics/report`,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ report }),
+      }),
   );
-  expect(response.ok()).toBe(true);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/analytics?eventId=${event.id}`);

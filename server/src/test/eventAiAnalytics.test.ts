@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { attendees } from "../db/schema/attendees.js";
 import { events } from "../db/schema/events.js";
@@ -39,7 +40,10 @@ afterEach(async () => {
 
 async function signIn() {
   const browser = request.agent(createApp(testDb.db));
-  const login = await browser.post("/api/auth/guest-login");
+  const login = await browser.post("/api/auth/register").send({
+    email: `${randomUUID()}@example.com`,
+    password: "correct horse battery",
+  });
   return { browser, userId: login.body.user.id as string };
 }
 
@@ -183,6 +187,19 @@ describe("generateEventAnalytics", () => {
         registrationPercentage: 50,
       },
     ]);
+    expect(suppliedPayload.event).toEqual({
+      name: "Private Test Event",
+      currency: "USD",
+      ticketPrice: "12.50",
+    });
+    expect(suppliedPayload.metrics).toEqual({
+      registeredAttendees: 2,
+      expectedAttendees: 100,
+      checkedInAttendees: 1,
+      attendanceRate: 50,
+      noShowRate: 50,
+      ticketRevenue: "25.00",
+    });
   });
 
   it("rejects malformed provider JSON", async () => {
@@ -451,7 +468,29 @@ describe("generateEventAnalytics", () => {
     const response = await request(createApp(testDb.db)).post(
       `/api/events/${event.id}/analytics/generate`,
     );
+    const report = await request(createApp(testDb.db)).get(
+      `/api/events/${event.id}/analytics/report`,
+    );
     expect(response.status).toBe(401);
+    expect(report.status).toBe(401);
+  });
+
+  it("denies analytics access to guest accounts", async () => {
+    const browser = request.agent(createApp(testDb.db));
+    const guest = await browser.post("/api/auth/guest-login");
+    const event = await addEvent(guest.body.user.id as string);
+
+    const generate = await browser.post(
+      `/api/events/${event.id}/analytics/generate`,
+    );
+    const report = await browser.get(
+      `/api/events/${event.id}/analytics/report`,
+    );
+
+    expect(generate.status).toBe(403);
+    expect(generate.body).toEqual({ error: "Registered account required" });
+    expect(report.status).toBe(403);
+    expect(report.body).toEqual({ error: "Registered account required" });
   });
 
   it("returns clear API status codes for provider outage and missing configuration", async () => {

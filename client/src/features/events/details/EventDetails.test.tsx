@@ -161,6 +161,7 @@ function renderDetails(
   refreshUser = vi.fn(),
   attendeesQuery = successAttendeesQuery(),
   analyticsData: unknown = undefined,
+  currentUser: User | null = user,
 ) {
   mocks.useEventDetails.mockReturnValue(query);
   mocks.useEventAnalytics.mockReturnValue({
@@ -176,7 +177,7 @@ function renderDetails(
     isSuccess: false,
     refetch: vi.fn(),
   });
-  mocks.useAuth.mockReturnValue({ user, refreshUser });
+  mocks.useAuth.mockReturnValue({ user: currentUser, refreshUser });
   const queryClient = new QueryClient();
   if (attendeesQuery.data) {
     queryClient.setQueryData(
@@ -259,10 +260,12 @@ describe("EventDetails", () => {
             startAt: event.startAt,
             endAt: event.endAt,
             currency: "USD",
+            ticketPrice: event.ticketPrice,
           },
           registeredAttendees: 6,
           expectedAttendees: 40,
           checkedInAttendees: 2,
+          ticketRevenue: "75.00",
           attendanceRate: 33.33,
           noShowRate: 66.67,
           noShowRateFinalized: true,
@@ -347,6 +350,24 @@ describe("EventDetails", () => {
     expect(
       screen.getByRole("link", { name: "View Event Analytics" }),
     ).toHaveAttribute("href", "/analytics?eventId=event-1");
+  });
+
+  it("hides analytics actions and skips the report query for guest users", () => {
+    renderDetails(
+      successQuery(event),
+      vi.fn(),
+      successAttendeesQuery(),
+      undefined,
+      { ...user, accountType: "guest" },
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Generate Event Analytics" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "View Event Analytics" }),
+    ).not.toBeInTheDocument();
+    expect(mocks.useEventAnalytics).toHaveBeenCalledWith(null, "event-1");
   });
 
   it("opens the shared event form with the current details for the owner", () => {

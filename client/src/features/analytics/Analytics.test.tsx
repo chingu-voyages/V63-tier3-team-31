@@ -30,6 +30,7 @@ const report: EventAnalyticsReport = {
       startAt: "2026-12-10T18:00:00.000Z",
       endAt: "2026-12-10T21:00:00.000Z",
       currency: "USD",
+      ticketPrice: "10.00",
     },
     registeredAttendees: 6,
     expectedAttendees: 10,
@@ -38,7 +39,7 @@ const report: EventAnalyticsReport = {
     noShowRate: 33.33,
     noShowRateFinalized: true,
     averageCheckInTime: "2026-12-10T18:45:00.000Z",
-    actualRevenue: null,
+    ticketRevenue: "60.00",
     demographics: null,
     promotionalSourceBreakdown: [
       { source: "Referral", attendeeCount: 3, percentage: 50 },
@@ -55,6 +56,7 @@ function renderAnalytics(entry = "/analytics?eventId=event-1") {
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/analytics" element={<Analytics />} />
+        <Route path="/dashboard" element={<h1>Dashboard</h1>} />
         <Route path="/events/:id" element={<h1>Event Details</h1>} />
       </Routes>
     </MemoryRouter>,
@@ -91,8 +93,10 @@ describe("Analytics report page", () => {
     expect(screen.getByText("33.33%")).toBeInTheDocument();
     expect(screen.getByText("4 / 10")).toBeInTheDocument();
     expect(screen.getByText("Referral")).toBeInTheDocument();
+    expect(screen.getByText("$60.00")).toBeInTheDocument();
+    expect(screen.getByText("Estimated ticket revenue")).toBeInTheDocument();
     expect(screen.getAllByText(/3 registrations \(50%\)/)).toHaveLength(2);
-    expect(screen.getAllByText("Not Provided").length).toBeGreaterThanOrEqual(5);
+    expect(screen.getAllByText("Not Provided").length).toBeGreaterThanOrEqual(4);
     expect(
       screen.getByText("Promote referral registration for the next event."),
     ).toBeInTheDocument();
@@ -109,7 +113,7 @@ describe("Analytics report page", () => {
             noShowRateFinalized: false,
             averageCheckInTime: null,
             promotionalSourceBreakdown: [],
-            actualRevenue: null,
+            ticketRevenue: null,
             demographics: null,
           },
         },
@@ -166,5 +170,26 @@ describe("Analytics report page", () => {
     expect(
       screen.getByText("Select an event to view its saved analytics."),
     ).toBeInTheDocument();
+  });
+
+  it("redirects guest users away without requesting analytics", () => {
+    mocks.useAuth.mockReturnValue({
+      user: {
+        id: "guest-1",
+        name: null,
+        email: null,
+        accountType: "guest",
+      },
+    });
+    mocks.useEventAnalytics.mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: false,
+    });
+
+    renderAnalytics();
+
+    expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
+    expect(mocks.useEventAnalytics).toHaveBeenCalledWith(null, "event-1");
   });
 });

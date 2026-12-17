@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
 import { createSessionCookie, type AuthOptions } from "../helper/sessionCookie.js";
 import { isUuid, parsePositiveInteger } from "../helper/requestValidation.js";
+import { formatTicketRevenue } from "../helper/money.js";
 import { getHost } from "../middlewares/requireAuth.js";
 import { validateSession } from "../services/session.service.js";
 import {
@@ -15,17 +16,6 @@ import {
 } from "../services/event.service.js";
 import { validateCreateEvent, validateUpdateEvent } from "../validators/createEvent.validator.js";
 import { withEventStatus } from "../utils/eventStatus.js";
-
-function formatRevenue(ticketPrice: string, attendeeCount: number) {
-  const [whole, fraction = ""] = ticketPrice.split(".");
-  const ticketPriceInCents =
-    BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
-  const totalInCents = ticketPriceInCents * BigInt(attendeeCount);
-  const wholeAmount = totalInCents / 100n;
-  const fractionalAmount = (totalInCents % 100n).toString().padStart(2, "0");
-
-  return `${wholeAmount}.${fractionalAmount}`;
-}
 
 export function createEventsController(db: Db, options: AuthOptions) {
   const cookie = createSessionCookie(options);
@@ -128,7 +118,7 @@ export function createEventsController(db: Db, options: AuthOptions) {
         ...withEventStatus(event),
         registeredAttendeeCount: attendeeCounts.registeredAttendeeCount,
         confirmedCheckInCount: attendeeCounts.confirmedCheckInCount,
-        ticketRevenue: formatRevenue(
+        ticketRevenue: formatTicketRevenue(
           event.ticketPrice,
           attendeeCounts.registeredAttendeeCount,
         ),

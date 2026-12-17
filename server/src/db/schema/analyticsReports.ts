@@ -18,10 +18,12 @@ export interface AnalyticsReportMetrics {
     startAt: string;
     endAt: string;
     currency: string;
+    ticketPrice?: string;
   };
   registeredAttendees: number;
   expectedAttendees: number;
   checkedInAttendees: number;
+  ticketRevenue?: string | null;
   attendanceRate: number | null;
   noShowRate: number | null;
   noShowRateFinalized: boolean;

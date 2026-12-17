@@ -46,6 +46,10 @@ already calculated the metrics; do not recalculate, estimate, or change them.
 Write concise, natural, professional language. Use correct singular/plural
 ("1 attendee", "2 attendees") and format percentages with "%". The report page
 already displays verified metrics, so avoid repeating every metric in prose.
+When ticketRevenue is supplied, mention it in the summary or an insight as
+estimated ticket revenue in the event currency. It is ticket price multiplied
+by registered attendees, not verified payments; do not describe it as money
+collected. Preserve the supplied amount exactly, including its decimal places.
 The promotional source breakdown counts registrations, not checked-in
 attendees. Describe those counts as registrations or sign-ups, never as
 attendance or check-ins. Use source names exactly as supplied. Make
@@ -53,11 +57,11 @@ recommendations specific to the observed aggregate results, not generic event
 advice.
 
 If noShowRate is null, say "Not Provided" rather than explaining or inferring
-why. If actualRevenue is null, say revenue is "Not Provided". Do not discuss
-demographics, arrival times, peak arrival periods, or event scheduling; those
-details are unavailable to this analysis. Never mention internal field names,
-booleans, null values, raw timestamps, or ISO-formatted dates. Do not include
-attendee names, emails, links, or other personal information.
+why. Do not discuss demographics, arrival times, peak arrival periods, or event
+scheduling; those details are unavailable to this analysis. Never mention
+internal field names, booleans, null values, raw timestamps, or ISO-formatted
+dates. Do not include attendee names, emails, links, or other personal
+information.
 
 Every numeric claim and promotional source must be supported by the supplied
 JSON. Do not invent dates, quantities, percentages, causes, or outcomes.
@@ -231,14 +235,18 @@ export async function generateEventAnalytics(
   }
 
   const payload = {
-    event: { name: metrics.event.name },
+    event: {
+      name: metrics.event.name,
+      currency: metrics.event.currency,
+      ticketPrice: metrics.event.ticketPrice,
+    },
     metrics: {
       registeredAttendees: metrics.registeredAttendees,
       expectedAttendees: metrics.expectedAttendees,
       checkedInAttendees: metrics.checkedInAttendees,
       attendanceRate: metrics.attendanceRate,
       noShowRate: metrics.noShowRate,
-      actualRevenue: null,
+      ticketRevenue: metrics.ticketRevenue,
     },
     promotionalSourceBreakdown: metrics.promotionalSourceBreakdown.map(
       ({ source, attendeeCount, percentage }) => ({

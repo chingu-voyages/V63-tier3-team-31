@@ -7,6 +7,7 @@ import {
 } from "../db/schema/analyticsReports.js";
 import { attendees } from "../db/schema/attendees.js";
 import { events } from "../db/schema/events.js";
+import { formatTicketRevenue } from "../helper/money.js";
 
 const RATE_DECIMAL_PLACES = 2;
 
@@ -29,6 +30,7 @@ export async function loadEventAnalyticsMetrics(
       startAt: events.startAt,
       endAt: events.endAt,
       expectedAttendees: events.expectedAttendance,
+      ticketPrice: events.ticketPrice,
       currency: events.currency,
       isCancelled: events.isCancelled,
     })
@@ -80,10 +82,15 @@ export async function loadEventAnalyticsMetrics(
       startAt: event.startAt.toISOString(),
       endAt: event.endAt.toISOString(),
       currency: event.currency,
+      ticketPrice: event.ticketPrice,
     },
     registeredAttendees,
     expectedAttendees: event.expectedAttendees,
     checkedInAttendees,
+    ticketRevenue: formatTicketRevenue(
+      event.ticketPrice,
+      registeredAttendees,
+    ),
     attendanceRate: percentage(checkedInAttendees, registeredAttendees),
     noShowRate: noShowRateFinalized
       ? percentage(registeredAttendees - checkedInAttendees, registeredAttendees)

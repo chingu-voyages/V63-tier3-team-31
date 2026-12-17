@@ -1,4 +1,22 @@
+import { randomUUID } from "node:crypto";
+import type { BrowserContext } from "@playwright/test";
 import { expect, test } from "./fixtures";
+
+async function registerGuest(context: BrowserContext, baseURL: string) {
+  const response = await context.request.post(
+    new URL("/api/auth/register", baseURL).toString(),
+    {
+      data: {
+        email: `analytics-${randomUUID()}@example.com`,
+        password: "correct horse battery",
+        name: "Analytics Host",
+      },
+    },
+  );
+  if (!response.ok()) {
+    throw new Error(`Could not register analytics test user: ${response.status()}`);
+  }
+}
 
 const savedContent = {
   summary: "The event met 50 percent of expected attendance.",
@@ -8,11 +26,14 @@ const savedContent = {
 
 test("generates analytics with loading feedback and views the saved report without regenerating", async ({
   authenticatedUser,
+  context,
   page,
+  baseURL,
   createEvent,
   createAttendee,
 }) => {
-  expect(authenticatedUser.accountType).toBe("guest");
+  if (!baseURL) throw new Error("Playwright baseURL must be configured");
+  await registerGuest(context, baseURL);
   const event = await createEvent({
     name: "Analytics Complete Flow",
     expectedAttendance: 20,
@@ -43,7 +64,7 @@ test("generates analytics with loading feedback and views the saved report witho
       noShowRate: 100,
       noShowRateFinalized: true,
       averageCheckInTime: null,
-      actualRevenue: null,
+      ticketRevenue: "10.00",
       demographics: null,
       promotionalSourceBreakdown: [
         { source: "Referral", attendeeCount: 1, percentage: 100 },
@@ -98,6 +119,7 @@ test("generates analytics with loading feedback and views the saved report witho
   await expect(page.getByText("100%", { exact: true })).toBeVisible();
   await expect(page.getByText("0 / 20", { exact: true })).toBeVisible();
   await expect(page.getByText("Referral", { exact: true })).toBeVisible();
+  await expect(page.getByText("$10.00", { exact: true })).toBeVisible();
   await expect(page.getByText("Not Provided", { exact: true }).first()).toBeVisible();
   await expect(
     page.getByText(savedContent.recommendations[0]),
@@ -110,11 +132,13 @@ test("generates analytics with loading feedback and views the saved report witho
 });
 
 test("shows connection and server analytics errors", async ({
-  authenticatedUser,
+  context,
+  baseURL,
   page,
   createEvent,
 }) => {
-  expect(authenticatedUser.accountType).toBe("guest");
+  if (!baseURL) throw new Error("Playwright baseURL must be configured");
+  await registerGuest(context, baseURL);
   const event = await createEvent({ name: "Analytics Error Flow" });
 
   await page.route(
@@ -139,42 +163,40 @@ test("shows connection and server analytics errors", async ({
   ).toBeVisible();
 });
 
-test("shows no saved report and prevents cross-host report access", async ({
+test("keeps analytics unavailable to guests in the UI and API", async ({
   authenticatedUser,
+  context,
   page,
-  createEvent,
   baseURL,
-  playwright,
+  createEvent,
 }) => {
+  if (!baseURL) throw new Error("Playwright baseURL must be configured");
   expect(authenticatedUser.accountType).toBe("guest");
   const event = await createEvent({ name: "Analytics Owner Check" });
 
   await page.goto(`/analytics?eventId=${event.id}`);
-  await expect(
-    page.getByText("Saved analytics are unavailable or have not been generated."),
-  ).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
 
-  const stranger = await playwright.request.newContext({ baseURL });
-  await stranger.post("/api/auth/guest-login");
-  const reportResponse = await stranger.get(
-    `/api/events/${event.id}/analytics/report`,
+  const reportResponse = await context.request.get(
+    new URL(`/api/events/${event.id}/analytics/report`, baseURL).toString(),
   );
-  const generateResponse = await stranger.post(
-    `/api/events/${event.id}/analytics/generate`,
+  const generateResponse = await context.request.post(
+    new URL(`/api/events/${event.id}/analytics/generate`, baseURL).toString(),
   );
-  await stranger.delete("/api/auth/me");
-  await stranger.dispose();
 
-  expect(reportResponse.status()).toBe(404);
-  expect(generateResponse.status()).toBe(404);
+  expect(reportResponse.status()).toBe(403);
+  expect(generateResponse.status()).toBe(403);
 });
 
 test("displays saved analytics responsively on mobile and desktop", async ({
   authenticatedUser,
+  context,
+  baseURL,
   page,
   createEvent,
 }) => {
-  expect(authenticatedUser.accountType).toBe("guest");
+  if (!baseURL) throw new Error("Playwright baseURL must be configured");
+  await registerGuest(context, baseURL);
   const event = await createEvent({ name: "Responsive Analytics" });
   const report = {
     id: "responsive-report",
@@ -196,7 +218,7 @@ test("displays saved analytics responsively on mobile and desktop", async ({
       noShowRate: 0,
       noShowRateFinalized: true,
       averageCheckInTime: null,
-      actualRevenue: null,
+      ticketRevenue: "10.00",
       demographics: null,
       promotionalSourceBreakdown: [
         { source: "Referral", attendeeCount: 1, percentage: 100 },

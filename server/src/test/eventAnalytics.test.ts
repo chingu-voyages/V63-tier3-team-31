@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "@jest/globals";
+import { randomUUID } from "node:crypto";
 import request from "supertest";
 import { attendees } from "../db/schema/attendees.js";
 import { analyticsReports } from "../db/schema/analyticsReports.js";
@@ -48,7 +49,10 @@ async function addEvent(
 
 async function signIn() {
   const browser = request.agent(createApp(testDb.db));
-  const login = await browser.post("/api/auth/guest-login");
+  const login = await browser.post("/api/auth/register").send({
+    email: `${randomUUID()}@example.com`,
+    password: "correct horse battery",
+  });
   return { browser, userId: login.body.user.id as string };
 }
 
@@ -107,10 +111,12 @@ describe("loadEventAnalyticsMetrics", () => {
         startAt: event.startAt.toISOString(),
         endAt: event.endAt.toISOString(),
         currency: event.currency,
+        ticketPrice: event.ticketPrice,
       },
       registeredAttendees: 4,
       expectedAttendees: 8,
       checkedInAttendees: 2,
+      ticketRevenue: "50.00",
       attendanceRate: 50,
       noShowRate: 50,
       noShowRateFinalized: true,
@@ -157,6 +163,7 @@ describe("loadEventAnalyticsMetrics", () => {
       expect.objectContaining({
         registeredAttendees: 0,
         checkedInAttendees: 0,
+        ticketRevenue: "0.00",
         attendanceRate: null,
         noShowRate: null,
         averageCheckInTime: null,

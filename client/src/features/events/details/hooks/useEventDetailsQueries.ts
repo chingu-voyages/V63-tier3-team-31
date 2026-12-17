@@ -2,6 +2,7 @@ import { skipToken, useQuery } from "@tanstack/react-query";
 import {
   getEventAttendees,
   getEventById,
+  getEventAnalytics,
 } from "../services/eventDetailsService";
 
 const eventDetailsQueryOptions = {
@@ -49,5 +50,19 @@ export function useEventAttendees(
         : skipToken,
     enabled: Boolean(userId && eventId),
     ...eventDetailsQueryOptions,
+  });
+}
+
+export function useEventAnalytics(
+  userId: string | null,
+  eventId: string | undefined,
+) {
+  return useQuery({
+    queryKey: ["events", "analytics", "report", userId, eventId],
+    queryFn:
+      userId && eventId ? () => getEventAnalytics(eventId) : skipToken,
+    enabled: Boolean(userId && eventId),
+    staleTime: 30_000,
+    retry: false,
   });
 }

@@ -48,3 +48,43 @@ export interface EventAttendeesResponse {
   attendees: EventAttendee[];
   pagination: PaginationMeta;
 }
+
+export interface EventAnalyticsReportMetrics {
+  event: {
+    id: string;
+    name: string;
+    startAt: string;
+    endAt: string;
+    currency: string;
+    ticketPrice?: string;
+  };
+  registeredAttendees: number;
+  expectedAttendees: number;
+  checkedInAttendees: number;
+  attendanceRate: number | null;
+  noShowRate: number | null;
+  noShowRateFinalized: boolean;
+  averageCheckInTime: string | null;
+  ticketRevenue?: string | null;
+  demographics?: {
+    ageRange?: string | null;
+    location?: string | null;
+    occupation?: string | null;
+  } | null;
+  promotionalSourceBreakdown: Array<{
+    source: string;
+    attendeeCount: number;
+    percentage: number | null;
+  }>;
+}
+
+export interface EventAnalyticsReport {
+  id: string;
+  userId: string;
+  eventId: string;
+  generatedAt: string;
+  metrics: EventAnalyticsReportMetrics;
+  summary: string;
+  insights: string[];
+  recommendations: string[];
+}

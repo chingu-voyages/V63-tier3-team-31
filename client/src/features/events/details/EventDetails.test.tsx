@@ -15,6 +15,7 @@ import EventDetails from "./EventDetails";
 
 const mocks = vi.hoisted(() => ({
   useEventDetails: vi.fn(),
+  useEventAnalytics: vi.fn(),
   useEventAttendees: vi.fn(),
   useAttendeeSuggestions: vi.fn(),
   useAuth: vi.fn(),
@@ -23,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   cancelMutateAsync: vi.fn(),
   cancelIsPending: false,
   showMessage: vi.fn(),
+  generateMutateAsync: vi.fn(),
+  generateIsPending: false,
 }));
 
 vi.mock("./hooks/useCancelEvent", () => ({
@@ -44,6 +47,14 @@ vi.mock("@/lib/showMessage", () => ({ showMessage: mocks.showMessage }));
 vi.mock("./hooks/useEventDetailsQueries", () => ({
   useEventAttendees: mocks.useEventAttendees,
   useEventDetails: mocks.useEventDetails,
+  useEventAnalytics: mocks.useEventAnalytics,
+}));
+
+vi.mock("./hooks/useGenerateEventAnalytics", () => ({
+  useGenerateEventAnalytics: () => ({
+    mutateAsync: mocks.generateMutateAsync,
+    isPending: mocks.generateIsPending,
+  }),
 }));
 
 vi.mock("./hooks/useAttendeeSuggestions", () => ({
@@ -149,8 +160,15 @@ function renderDetails(
   query: QueryMock,
   refreshUser = vi.fn(),
   attendeesQuery = successAttendeesQuery(),
+  analyticsData: unknown = undefined,
+  currentUser: User | null = user,
 ) {
   mocks.useEventDetails.mockReturnValue(query);
+  mocks.useEventAnalytics.mockReturnValue({
+    data: analyticsData,
+    isPending: false,
+    isError: true,
+  });
   mocks.useEventAttendees.mockReturnValue(attendeesQuery);
   mocks.useAttendeeSuggestions.mockReturnValue({
     data: { suggestions: [] },
@@ -159,7 +177,7 @@ function renderDetails(
     isSuccess: false,
     refetch: vi.fn(),
   });
-  mocks.useAuth.mockReturnValue({ user, refreshUser });
+  mocks.useAuth.mockReturnValue({ user: currentUser, refreshUser });
   const queryClient = new QueryClient();
   if (attendeesQuery.data) {
     queryClient.setQueryData(
@@ -185,6 +203,8 @@ describe("EventDetails", () => {
     vi.clearAllMocks();
     mocks.deleteIsPending = false;
     mocks.cancelIsPending = false;
+    mocks.generateIsPending = false;
+    mocks.generateMutateAsync.mockResolvedValue(undefined);
   });
 
   it("loads event details and attendees from their APIs", () => {
@@ -214,6 +234,140 @@ describe("EventDetails", () => {
     expect(
       screen.getByRole("link", { name: "Back to Events" }),
     ).toHaveAttribute("href", "/events");
+  });
+
+  it("shows generation loading and prevents duplicate requests", async () => {
+    mocks.generateIsPending = true;
+    renderDetails(successQuery(event));
+
+    const button = screen.getByRole("button", {
+      name: "Generating analytics...",
+    });
+    expect(button).toBeDisabled();
+  });
+
+  it("generates analytics and shows success", async () => {
+    const report = {
+      report: {
+        id: "report-1",
+        userId: "user-1",
+        eventId: "event-1",
+        generatedAt: "2026-12-10T21:10:00.000Z",
+        metrics: {
+          event: {
+            id: "event-1",
+            name: "Community Meetup",
+            startAt: event.startAt,
+            endAt: event.endAt,
+            currency: "USD",
+            ticketPrice: event.ticketPrice,
+          },
+          registeredAttendees: 6,
+          expectedAttendees: 40,
+          checkedInAttendees: 2,
+          ticketRevenue: "75.00",
+          attendanceRate: 33.33,
+          noShowRate: 66.67,
+          noShowRateFinalized: true,
+          averageCheckInTime: "2026-12-10T19:00:00.000Z",
+          promotionalSourceBreakdown: [],
+        },
+        summary: "The event met 33.33 percent of registered attendance.",
+        insights: ["Two attendees checked in."],
+        recommendations: ["Promote the event earlier."],
+      },
+    };
+    mocks.generateMutateAsync.mockResolvedValue(report);
+    renderDetails(successQuery(event));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Generate Event Analytics" }),
+    );
+
+    await waitFor(() =>
+      expect(mocks.generateMutateAsync).toHaveBeenCalledTimes(1),
+    );
+    expect(mocks.showMessage).toHaveBeenCalledWith(
+      "success",
+      "Event analytics generated successfully",
+      "event-analytics-success",
+    );
+  });
+
+  it("shows the required toast for lost connections", async () => {
+    mocks.generateMutateAsync.mockRejectedValue(
+      new ApiError("Connection lost. Please try again"),
+    );
+    renderDetails(successQuery(event));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Generate Event Analytics" }),
+    );
+
+    await waitFor(() =>
+      expect(mocks.showMessage).toHaveBeenCalledWith(
+        "error",
+        "Connection lost. Please try again",
+        "event-analytics-error",
+      ),
+    );
+  });
+
+  it("shows the required toast for server or provider failures", async () => {
+    mocks.generateMutateAsync.mockRejectedValue(
+      new ApiError("Something went wrong. Please try again", 503),
+    );
+    renderDetails(successQuery(event));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Generate Event Analytics" }),
+    );
+
+    await waitFor(() =>
+      expect(mocks.showMessage).toHaveBeenCalledWith(
+        "error",
+        "Something went wrong. Please try again",
+        "event-analytics-error",
+      ),
+    );
+  });
+
+  it("shows View Event Analytics only when a saved report exists", () => {
+    const reportResponse = {
+      report: {
+        id: "report-1",
+        userId: "user-1",
+        eventId: "event-1",
+        generatedAt: "2026-12-10T21:10:00.000Z",
+        metrics: {},
+        summary: "Saved analysis",
+        insights: [],
+        recommendations: [],
+      },
+    };
+    renderDetails(successQuery(event), vi.fn(), successAttendeesQuery(), reportResponse);
+
+    expect(
+      screen.getByRole("link", { name: "View Event Analytics" }),
+    ).toHaveAttribute("href", "/analytics?eventId=event-1");
+  });
+
+  it("hides analytics actions and skips the report query for guest users", () => {
+    renderDetails(
+      successQuery(event),
+      vi.fn(),
+      successAttendeesQuery(),
+      undefined,
+      { ...user, accountType: "guest" },
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Generate Event Analytics" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "View Event Analytics" }),
+    ).not.toBeInTheDocument();
+    expect(mocks.useEventAnalytics).toHaveBeenCalledWith(null, "event-1");
   });
 
   it("opens the shared event form with the current details for the owner", () => {

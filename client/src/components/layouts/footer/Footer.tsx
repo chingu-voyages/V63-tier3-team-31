@@ -1,5 +1,6 @@
 import FooterLinkGroup from "./FooterLinkGroup";
 import Copyright from "./Copyright";
+import ProjectGithubLink from "./ProjectGithubLink";
 import Logo from "@/components/common/Logo";
 
 const productLinks = [
@@ -14,11 +15,6 @@ const accountLinks = [
     { label: "Log in", action: "login" },
     { label: "Sign up", action: "signup" },
     { label: "Guest Access", action: "guest" },
-];
-
-const legalLinks = [
-    { label: "Privacy Policy", shortLabel: "Privacy", href: "/privacy" },
-    { label: "Terms of Service", shortLabel: "Terms", href: "/terms" },
 ];
 
 const linkStyle =
@@ -66,18 +62,10 @@ export default function Footer() {
                         <Copyright />
 
                         <nav
-                            aria-label="Legal navigation"
+                            aria-label="Project link"
                             className="flex items-center gap-6"
                         >
-                            {legalLinks.map((link) => (
-                                <a
-                                    key={link.href}
-                                    href={link.href}
-                                    className={linkStyle}
-                                >
-                                    {link.label}
-                                </a>
-                            ))}
+                            <ProjectGithubLink />
                         </nav>
 
                     </div>
@@ -102,15 +90,7 @@ export default function Footer() {
                             </a>
                         ))}
 
-                        {legalLinks.map((link) => (
-                            <a
-                                key={link.href}
-                                href={link.href}
-                                className={linkStyle}
-                            >
-                                {link.shortLabel}
-                            </a>
-                        ))}
+                        <ProjectGithubLink />
                     </nav>
 
                     <Copyright />

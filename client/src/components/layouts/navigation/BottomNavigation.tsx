@@ -8,7 +8,7 @@ export default function BottomNavigation() {
       aria-label="Mobile navigation"
       className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-3">
         {navigationItems.map(({ label, path, icon: Icon }) => (
           <NavLink
             key={path}

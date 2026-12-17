@@ -1,85 +1,22 @@
 import type { Request, Response } from "express";
 import type { Db } from "../db/types.js";
-import { withEventStatus } from "../utils/eventStatus.js";
 import { getHost } from "../middlewares/requireAuth.js";
 import {
-  cancelEvent,
   checkInAttendee,
   createAttendee,
-  createEvent,
-  deleteEvent,
   editAttendee,
   loadEventAttendees,
-  loadEventDetails,
   searchEventAttendeeNames,
   undoCheckInAttendee,
-  updateEvent,
 } from "../services/event.service.js";
 import {
   DUPLICATE_ATTENDEE,
   validateCreateAttendee,
 } from "../validators/createAttendee.validator.js";
 import { validateEditAttendee } from "../validators/editAttendee.validator.js";
-import { validateCreateEvent } from "../validators/createEvent.validator.js";
-import { validateUpdateEvent } from "../validators/createEvent.validator.js";
+import { isUuid, parsePositiveInteger } from "../helper/requestValidation.js";
 
-function isUuid(value: string) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-    value,
-  );
-}
-
-function parsePositiveInteger(value: unknown, defaultValue: number) {
-  if (value === undefined) return defaultValue;
-  if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
-
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
-function formatRevenue(ticketPrice: string, attendeeCount: number) {
-  const [whole, fraction = ""] = ticketPrice.split(".");
-  const ticketPriceInCents =
-    BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
-  const totalInCents = ticketPriceInCents * BigInt(attendeeCount);
-  const wholeAmount = totalInCents / 100n;
-  const fractionalAmount = (totalInCents % 100n).toString().padStart(2, "0");
-
-  return `${wholeAmount}.${fractionalAmount}`;
-}
-
-export function createEventsController(db: Db) {
-  async function getEventDetails(req: Request, res: Response) {
-    try {
-      const { eventId } = req.params;
-      if (typeof eventId !== "string" || !isUuid(eventId)) {
-        res.status(400).json({ error: "Event ID must be a valid UUID" });
-        return;
-      }
-
-      const eventDetails = await loadEventDetails(db, getHost(res).id, eventId);
-      if (!eventDetails) {
-        res.status(404).json({ error: "Event not found" });
-        return;
-      }
-
-      const { event, attendeeCounts } = eventDetails;
-
-      res.status(200).json({
-        ...withEventStatus(event),
-        registeredAttendeeCount: attendeeCounts.registeredAttendeeCount,
-        confirmedCheckInCount: attendeeCounts.confirmedCheckInCount,
-        ticketRevenue: formatRevenue(
-          event.ticketPrice,
-          attendeeCounts.registeredAttendeeCount,
-        ),
-      });
-    } catch (error) {
-      console.error("get event details failed", error);
-      res.status(500).json({ error: "Could not load event details" });
-    }
-  }
-
+export function createAttendeesController(db: Db) {
   async function getEventAttendees(req: Request, res: Response) {
     try {
       const { eventId } = req.params;
@@ -108,9 +45,7 @@ export function createEventsController(db: Db) {
         attendeeId !== undefined &&
         (typeof attendeeId !== "string" || !isUuid(attendeeId))
       ) {
-        res.status(400).json({
-          error: "Attendee ID must be a valid UUID",
-        });
+        res.status(400).json({ error: "Attendee ID must be a valid UUID" });
         return;
       }
 
@@ -351,128 +286,12 @@ export function createEventsController(db: Db) {
     }
   }
 
-  const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-  /**
-   * POST /api/events: Creates an Event for the signed-in Host (mount after requireAuth).
-   * 201 with `{ event }`, or 400 with `fields` mapping each invalid field to its message.
-   */
-  async function create(req: Request, res: Response) {
-    const result = validateCreateEvent(req.body);
-    if (!result.ok) {
-      res.status(400).json({
-        error: "Please check the highlighted fields",
-        fields: result.errors,
-      });
-      return;
-    }
-
-    try {
-      const event = await createEvent(db, getHost(res).id, result.value);
-      res.status(201).json({ event: withEventStatus(event) });
-    } catch (error) {
-      console.error("create event failed", error);
-      res.status(500).json({ error: "Could not create the event" });
-    }
-  }
-
-  /**
-   * PUT /api/events/:id: Fully updates one of the signed-in Host's Events.
-   */
-  async function update(req: Request, res: Response) {
-    const id = String(req.params.id);
-    if (!isUuid(id)) {
-      res.status(400).json({ error: "Event ID must be a valid UUID" });
-      return;
-    }
-
-    const result = validateUpdateEvent(req.body);
-    if (!result.ok) {
-      res.status(400).json({
-        error: "Please check the highlighted fields",
-        fields: result.errors,
-      });
-      return;
-    }
-
-    try {
-      const event = await updateEvent(db, getHost(res).id, id, result.value);
-      if (!event) {
-        res.status(404).json({ error: "Event not found" });
-        return;
-      }
-      res.status(200).json({ event: withEventStatus(event) });
-    } catch (error) {
-      console.error("update event failed", error);
-      res.status(500).json({ error: "Could not update the event" });
-    }
-  }
-
-  /**
-   * PATCH /api/events/:id/cancel: Cancels one of the signed-in Host's Events.
-   * 200 with `{ event }` (also when it was already cancelled), 404 when the Host has
-   * no such Event, 409 when the Event has already ended.
-   */
-  async function cancel(req: Request, res: Response) {
-    const id = String(req.params.id);
-    if (!isUuid(id)) {
-      res.status(400).json({ error: "Event ID must be a valid UUID" });
-      return;
-    }
-
-    try {
-      const result = await cancelEvent(db, getHost(res).id, id);
-      if (result.kind === "event_not_found") {
-        res.status(404).json({ error: "Event not found" });
-        return;
-      }
-      if (result.kind === "already_completed") {
-        res.status(409).json({ error: "A completed event cannot be cancelled" });
-        return;
-      }
-      res.status(200).json({ event: withEventStatus(result.event) });
-    } catch (error) {
-      console.error("cancel event failed", error);
-      res.status(500).json({ error: "Could not cancel the event" });
-    }
-  }
-
-  /**
-   * DELETE /api/events/:id: Deletes one of the signed-in Host's Events (mount after requireAuth).
-   * 204 on success. 404 when the id is malformed, unknown, or belongs to another Host,
-   * so Hosts cannot probe which Event ids exist.
-   */
-  async function remove(req: Request, res: Response) {
-    const id = String(req.params.id);
-    if (!UUID_PATTERN.test(id)) {
-      res.status(404).json({ error: "Event not found" });
-      return;
-    }
-
-    try {
-      const deleted = await deleteEvent(db, getHost(res).id, id);
-      if (!deleted) {
-        res.status(404).json({ error: "Event not found" });
-        return;
-      }
-      res.status(204).end();
-    } catch (error) {
-      console.error("delete event failed", error);
-      res.status(500).json({ error: "Could not delete the event" });
-    }
-  }
-
   return {
-    getEventDetails,
     getEventAttendees,
     searchAttendeeNames,
     addEventAttendee,
     editEventAttendee,
     checkInEventAttendee,
     undoCheckInEventAttendee,
-    create,
-    update,
-    cancel,
-    remove,
   };
 }

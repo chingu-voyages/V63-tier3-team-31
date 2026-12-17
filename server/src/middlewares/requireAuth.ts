@@ -34,6 +34,23 @@ export function createRequireAuth(db: Db, options: AuthOptions) {
   };
 }
 
+export function requireRegistered(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  const host = res.locals.host as AuthenticatedHost | undefined;
+  if (!host) {
+    res.status(401).json({ error: "Not signed in" });
+    return;
+  }
+  if (host.accountType !== "registered") {
+    res.status(403).json({ error: "Registered account required" });
+    return;
+  }
+  next();
+}
+
 /** The Host that `requireAuth` signed in. Only call this in handlers mounted after it. */
 export function getHost(res: Response): AuthenticatedHost {
   return res.locals.host as AuthenticatedHost;

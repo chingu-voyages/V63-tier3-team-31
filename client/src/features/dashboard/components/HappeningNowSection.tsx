@@ -51,7 +51,10 @@ export default function HappeningNowSection({
 
                             {/* Right side - only the 3 data */}
                             <div className="min-w-0 space-y-4">
-                                <h3 className="text-[20px] font-bold sm:text-[24px]">
+                                <h3
+                                    className="min-w-0 truncate text-[20px] font-bold sm:text-[24px]"
+                                    title={event.title}
+                                >
                                     {event.title}
                                 </h3>
 

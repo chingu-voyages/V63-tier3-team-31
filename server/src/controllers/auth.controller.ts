@@ -7,7 +7,7 @@ import {
   revokeSession,
   validateSession,
 } from "../services/session.service.js";
-import { deleteGuest } from "../services/guest.service.js";
+import { createGuestWithSession, deleteGuest } from "../services/guest.service.js";
 import {
   EmailTakenError,
   createRegisteredHost,
@@ -47,11 +47,10 @@ export function createAuthController(db: Db, options: AuthOptions) {
         }
       }
 
-      const { guest, token } = await db.transaction(async (tx) => {
-        const [guest] = await tx.insert(users).values({ accountType: "guest" }).returning();
-        const { token } = await createSession(tx, guest.id, req.get("user-agent"));
-        return { guest, token };
-      });
+      const { guest, token } = await createGuestWithSession(
+        db,
+        req.get("user-agent"),
+      );
 
       cookie.set(res, token);
       res.status(201).json({ user: toUserResponse(guest) });

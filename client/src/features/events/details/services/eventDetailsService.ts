@@ -6,6 +6,7 @@ import type {
   EventAttendeesResponse,
   EventAttendee,
   EventDetailsResponse,
+  EventAnalyticsReport,
 } from "../types";
 import type { CreateEventPayload, CreateEventResponse } from "../../types";
 
@@ -86,6 +87,23 @@ export function updateEvent(
 
 export function getEventById(id: string): Promise<EventDetailsResponse> {
   return apiFetch<EventDetailsResponse>(`/api/events/${encodeURIComponent(id)}`);
+}
+
+export function generateEventAnalytics(
+  id: string,
+): Promise<{ report: EventAnalyticsReport }> {
+  return apiFetch<{ report: EventAnalyticsReport }>(
+    `/api/events/${encodeURIComponent(id)}/analytics/generate`,
+    { method: "POST" },
+  );
+}
+
+export function getEventAnalytics(
+  id: string,
+): Promise<{ report: EventAnalyticsReport }> {
+  return apiFetch<{ report: EventAnalyticsReport }>(
+    `/api/events/${encodeURIComponent(id)}/analytics/report`,
+  );
 }
 
 export function getEventAttendees(

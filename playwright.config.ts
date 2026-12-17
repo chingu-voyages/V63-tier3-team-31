@@ -24,7 +24,7 @@ export default defineConfig({
     {
       command: "npm run test:e2e:server",
       cwd: path.join(rootDir, "server"),
-      url: `${backendURL}/api/hello`,
+      url: `${backendURL}/api/auth/me`,
       env: {
         DATABASE_URL: "",
         NODE_ENV: "test",

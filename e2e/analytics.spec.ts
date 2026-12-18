@@ -159,7 +159,9 @@ test("shows connection and server analytics errors", async ({
     .click();
 
   await expect(
-    page.getByText("Something went wrong. Please try again"),
+    page.getByText(
+      "We couldn't generate the report right now. Please try again later.",
+    ),
   ).toBeVisible();
 });
 

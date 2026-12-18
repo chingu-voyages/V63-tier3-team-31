@@ -295,6 +295,7 @@ describe("EventDetails", () => {
   });
 
   it("shows the required toast for lost connections", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.generateMutateAsync.mockRejectedValue(
       new ApiError("Connection lost. Please try again"),
     );
@@ -307,13 +308,15 @@ describe("EventDetails", () => {
     await waitFor(() =>
       expect(mocks.showMessage).toHaveBeenCalledWith(
         "error",
-        "Connection lost. Please try again",
+        "Connection problem. Check your internet connection and try again.",
         "event-analytics-error",
       ),
     );
+    consoleError.mockRestore();
   });
 
-  it("shows the required toast for server or provider failures", async () => {
+  it("shows a clear retry message and logs server or provider failures", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.generateMutateAsync.mockRejectedValue(
       new ApiError("Something went wrong. Please try again", 503),
     );
@@ -326,7 +329,34 @@ describe("EventDetails", () => {
     await waitFor(() =>
       expect(mocks.showMessage).toHaveBeenCalledWith(
         "error",
-        "Something went wrong. Please try again",
+        "We couldn't generate the report right now. Please try again later.",
+        "event-analytics-error",
+      ),
+    );
+    expect(consoleError).toHaveBeenCalledWith(
+      "Event analytics generation failed",
+      {
+        status: 503,
+        message: "Something went wrong. Please try again",
+      },
+    );
+    consoleError.mockRestore();
+  });
+
+  it("explains when AI analytics is rate-limited", async () => {
+    mocks.generateMutateAsync.mockRejectedValue(
+      new ApiError("Something went wrong. Please try again", 429),
+    );
+    renderDetails(successQuery(event));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Generate Event Analytics" }),
+    );
+
+    await waitFor(() =>
+      expect(mocks.showMessage).toHaveBeenCalledWith(
+        "error",
+        "AI report generation is being rate-limited. Please try again later.",
         "event-analytics-error",
       ),
     );

@@ -30,11 +30,44 @@ export default function EventAnalyticsActions({
         "event-analytics-success",
       );
     } catch (error) {
+      const status = error instanceof ApiError ? error.status : undefined;
+      const apiMessage =
+        error instanceof ApiError &&
+        typeof error.data === "object" &&
+        error.data !== null &&
+        "error" in error.data &&
+        typeof error.data.error === "string"
+          ? error.data.error
+          : error instanceof Error
+            ? error.message
+            : "Unknown analytics error";
+      const providerBusy =
+        status === 503 &&
+        apiMessage === "AI analytics provider is experiencing high demand";
       const message =
-        error instanceof ApiError && error.status === undefined
-          ? "Connection lost. Please try again"
-          : "Something went wrong. Please try again";
-      showMessage("error", message, "event-analytics-error");
+        status === 429
+          ? "AI report generation is being rate-limited. Please try again later."
+          : status === 503 && apiMessage === "AI analytics is not configured"
+            ? "AI analytics isn't configured for this deployment. Please contact the site administrator."
+            : providerBusy
+              ? "The AI provider is experiencing high demand right now. Please try again in a few minutes."
+              : status === 504
+                ? "Generating the report took too long. Please try again later."
+                : status === 502
+                  ? "The AI provider couldn't return a valid report. Please try again later."
+                  : status === undefined
+                    ? "Connection problem. Check your internet connection and try again."
+                    : "We couldn't generate the report right now. Please try again later.";
+
+      console.error("Event analytics generation failed", {
+        status: status ?? null,
+        message: apiMessage,
+      });
+      showMessage(
+        providerBusy ? "warning" : "error",
+        message,
+        "event-analytics-error",
+      );
     }
   }
 

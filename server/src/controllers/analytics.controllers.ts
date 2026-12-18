@@ -43,7 +43,14 @@ export function createAnalyticsController(db: Db) {
                 ? 429
                 : 502;
         res.status(status).json({
-          error: "Could not connect to the AI analytics provider",
+          error:
+            status === 429
+              ? "AI analytics provider rate limit reached. Please try again later."
+              : status === 503
+                ? "AI analytics provider is experiencing high demand"
+                : status === 504
+                  ? "AI analytics provider timed out"
+                  : "Could not connect to the AI analytics provider",
         });
         return;
       }

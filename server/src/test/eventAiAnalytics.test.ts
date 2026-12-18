@@ -507,7 +507,7 @@ describe("generateEventAnalytics", () => {
       );
       expect(outage.status).toBe(503);
       expect(outage.body).toEqual({
-        error: "Could not connect to the AI analytics provider",
+        error: "AI analytics provider is experiencing high demand",
       });
       expect(providerErrorLog).toHaveBeenCalledWith(
         "event analytics provider request failed",
@@ -544,6 +544,16 @@ describe("generateEventAnalytics", () => {
       expect(missing.status).toBe(503);
       expect(missing.body).toEqual({
         error: "AI analytics is not configured",
+      });
+
+      process.env.AI_API_KEY = "test-key";
+      globalThis.fetch = async () => new Response(null, { status: 429 });
+      const rateLimited = await browser.post(
+        `/api/events/${event.id}/analytics/generate`,
+      );
+      expect(rateLimited.status).toBe(429);
+      expect(rateLimited.body).toEqual({
+        error: "AI analytics provider rate limit reached. Please try again later.",
       });
     } finally {
       globalThis.fetch = originalFetch;
